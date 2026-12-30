@@ -545,7 +545,7 @@ function settingsPages() {
     routine: ['Dagsrytme', r.on ? `Opp senest ${r.wake}, ${remaining(r.sleep)} søvn` : 'Av', routineSettings],
     steps: ['Morgen- og kveldsrutine', `Morgen ${r.split ? 'etter type vakt' : sum(r.steps)}, kveld ${sum(r.evening)}`, stepSettings],
     food: ['Mat', `${count(state.food.dishes.length, 'rett', 'retter')}, ${count(r.meals.length, 'måltid', 'måltider').toLowerCase()} i tidslinjen`,
-      () => [h('h2', {}, 'Retter'), foodSettings(), h('h2', {}, 'Måltider'), mealEditor()]],
+      () => [h('h2', {}, 'Retter'), foodSettings(), h('h2', {}, 'Har hjemme'), pantrySettings(), h('h2', {}, 'Matbudsjett'), budgetSettings(), h('h2', {}, 'Rekkefølge i butikken'), aisleSettings(), h('h2', {}, 'Måltider'), mealEditor()]],
     habits: ['Vaner', count(s.habits.length, 'vane', 'vaner'), habitSettings],
     travel: ['Reise til jobb', home && work ? `${home.name} til ${work.name}` : 'Ikke satt opp', travelSettings],
     pay: ['Lønn', s.pay.rate > 0 ? `${s.pay.rate.toLocaleString('nb-NO')} kr i timen` : 'Timesats mangler', paySettings],

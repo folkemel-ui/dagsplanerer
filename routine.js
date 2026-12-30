@@ -109,12 +109,15 @@ function eveningPlan(iso, quiet) {
 
 function mealTimes(iso, m, e) {
   const type = dayType(iso), start = m.shift ? at(iso, m.shift.start) : null, end = m.shift?.end ? shiftEnd(m.shift, iso) : null;
-  return state.settings.routine.meals.filter(x => x.days === 'all' || x.days === type).map(x => {
+  return state.settings.routine.meals.filter(x => (x.days === 'all' || x.days === type) && !(/middag/i.test(x.text) && menuOn(iso)?.plan === 'away')).map(x => {
     const ms = x.minutes * MIN;
     const time = x.anchor === 'clock' ? at(iso, x.time) : x.anchor === 'leave' ? m.leave && m.leave.time - ms
       : x.anchor === 'shift' ? start && start + ms : e.home && e.home.time + ms;
     if (!time || (x.anchor === 'shift' && end && time >= end)) return null;
-    return { text: x.text, time: Math.max(time, m.wake), approx: (x.anchor === 'leave' && m.leave.approx) || (x.anchor === 'home' && e.home.approx) };
+    // Middagen må lages først, og etter en vakt kan du ikke begynne før du er hjemme
+    const cook = /middag/i.test(x.text) ? (dishOn(iso)?.minutes ?? 0) * MIN : 0;
+    if (cook && x.anchor === 'home') return { text: x.text, time: Math.max(time, e.home.time + cook), cook, approx: e.home.approx };
+    return { text: x.text, cook, time: Math.max(time, m.wake), approx: (x.anchor === 'leave' && m.leave.approx) || (x.anchor === 'home' && e.home.approx) };
   }).filter(Boolean);
 }
 
@@ -126,7 +129,7 @@ function freeTime(iso, m, e, meals, shortest = 60, skip = '') {
   for (const t of plannedTodos(iso)) if (t.id !== skip) add(at(iso, t.time), at(iso, t.time) + (t.minutes || 30) * MIN, t.text);
   if (m.leave) add(m.ready ?? m.leave.time, at(iso, m.shift.start), m.ready ? 'du må gjøre deg klar' : m.leave.travel ? 'du må gå' : m.shift.title);
   if (e.home) add(shiftEnd(e.last, iso), e.home.time, 'du er hjemme');
-  for (const x of meals) add(x.time, x.time + 30 * MIN, x.text.toLowerCase());
+  for (const x of meals) add(Math.max(x.time - (x.cook ?? 0), m.wake), x.time + 30 * MIN, x.cook ? 'du skal lage middag' : x.text.toLowerCase());
   add(e.bed ? e.start : at(addDays(iso, 1), '00:00'), Infinity, !e.bed ? 'dagen er over' : e.start < e.bed ? 'kveldsrutinen' : 'du bør legge deg');
   busy.sort((a, b) => a.from - b.from);
   const gaps = [];
@@ -174,6 +177,8 @@ function rhythmItems(iso, now = Date.now()) {
   const add = (time, title, note, approx, name, cls, label = title) => items.push({ time, label, approx, el: rhythmRow(`${approx ? 'ca. ' : ''}${clock(time)}`, title, note, `${time < now ? 'past' : ''} ${cls ?? ''}`, name) });
   const addEvening = (plan, day) => {
     if (plan.home && hasTravel()) add(plan.home.time, 'Hjemme', '', plan.home.approx, 'hjemme', '', '');
+    const thaw = thawFor(addDays(day, 1));
+    if (thaw) add(plan.bed ? plan.start : Math.max(at(day, '20:00'), plan.home?.time ?? 0), thaw.text, `Til ${thaw.dish} i morgen`, false, '', 'meal');
     if (!plan.bed) return;
     if (r.evening.length) items.push({ time: plan.start + 1, label: 'Kveldsrutine', el: routineRow('evening', 'Kveldsrutine', r.evening, plan.start, day, now) });
     add(plan.bed + 2, 'Legg deg', `${remaining(Math.max(0, plan.sleep))} søvn, opp ${clock(plan.wake)}${plan.earlier ? `. ${remaining(plan.earlier)} før vanlig, fordi ${plan.why}` : ''}`, plan.short && plan.home?.approx, 'legg-deg', plan.short ? 'short' : '');
@@ -193,7 +198,12 @@ function rhythmItems(iso, now = Date.now()) {
   if (m.steps.length) items.push({ time: m.wake + 1, el: routineRow('morning', r.split ? `Morgenrutine, ${DAY_TYPES[dayType(iso)].toLowerCase()}` : 'Morgenrutine', m.steps, m.wake, iso, now) });
   if (m.ready) add(m.ready, 'Gjør deg klar', '', m.leave.approx, 'gjoer-deg-klar');
   if (m.leave?.travel) add(m.leave.time, 'Gå til jobb', m.leave.approx ? '' : `På jobb ${clock(m.leave.arrive)}`, m.leave.approx, 'gaa', '', 'Gå hjemmefra');
-  for (const x of meals) add(x.time + 3, x.text, /middag/i.test(x.text) && dishOn(iso)?.name, x.approx, /matpakke/i.test(x.text) ? 'matpakke' : 'maaltid', 'meal');
+  const atWork = time => timedShifts(iso).some(s => time >= at(iso, s.start) && (!s.end || time < shiftEnd(s, iso)));
+  for (const x of meals) {
+    const start = Math.max(x.time - (x.cook ?? 0), m.wake);
+    if (x.cook && x.time - start >= 5 * MIN && !atWork(start)) add(start + 2, 'Start middagen', dishLink(iso, 'cook', `, ${remaining(dishOn(iso).minutes)}`), x.approx, 'maaltid', 'meal');
+  }
+  for (const x of meals) add(x.time + 3, x.text, /middag/i.test(x.text) ? dishLink(iso, 'dinner') : /matpakke/i.test(x.text) && mealPick('lunch')?.name, x.approx, /matpakke/i.test(x.text) ? 'matpakke' : 'maaltid', 'meal');
   if (r.showFree) for (const g of freeTime(iso, m, e, meals)) {
     if (g.to - now < 15 * MIN) continue;
     const current = g.from <= now, from = current ? now : g.from, length = remaining(Math.ceil((g.to - from) / MIN));

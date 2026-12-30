@@ -75,7 +75,8 @@ function weekReview(today = todayISO(), now = nowTime()) {
       row('Jobb', weekSummary(week)),
       row('Søvn', sleep > 0 && `Rundt ${remaining(sleep)} per natt etter planen`),
       row('Vaner', habits.map(x => h('div', {}, `${x.text}: ${habitCount(x.id, week)} av ${x.goal}${habitCount(x.id, week) >= x.goal ? ', målet er nådd' : ''}`))),
-      row('Gjøremål', done > 0 && `${done} gjort`))),
+      row('Gjøremål', done > 0 && `${done} gjort`),
+      row('Mat', spentWeek(today) > 0 && `Handlet for ${kr(spentWeek(today))}`))),
     h('div', { class: 'tomorrow' }, h('strong', {}, 'Neste uke'), h('dl', {},
       row('Jobb', weekSummary(next)),
       row('Fri', busy && capital(listed(free.map(long)) || 'ingen dager')),
@@ -133,10 +134,10 @@ const todoItems = iso => plannedTodos(iso).map(t => {
 const shopsClose = iso => (isRed(iso) ? null : iso.endsWith('-12-24') ? '13:00' : iso.endsWith('-12-31') ? '15:00' : parse(iso).getDay() === 6 ? '18:00' : '21:00');
 function shoppingPlan(today = todayISO(), now = Date.now()) {
   const open = shoppingItems().filter(x => !x.done), own = state.food.extra.filter(x => !x.done);
-  if (!open.length && !own.length) return null;
+  if (!open.length && !own.length && !state.food.pantry.some(p => p.out)) return null;
   const planned = state.todos.find(t => !t.done && t.date >= today && t.text.trim().toLowerCase() === 'handle');
   if (planned) return { planned };
-  const need = open.flatMap(x => x.uses.filter(u => !state.food.bought[u.iso]?.includes(x.key)).map(u => u.iso)).sort()[0];
+  const need = open.flatMap(x => x.left.map(u => u.iso)).filter(Boolean).sort()[0];
   const dish = need && dishOn(need).name, options = [];
   for (let iso = today; iso <= (need ?? addDays(today, 6)); iso = addDays(iso, 1)) {
     const close = shopsClose(iso), to = iso === need && close > '16:00' ? '16:00' : close; // samme dag må du rekke å lage maten

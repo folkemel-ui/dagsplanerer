@@ -105,7 +105,7 @@ function tomorrowPart(iso, j) {
   const shift = timedShifts(iso)[0], leave = shift && hasTravel() ? leaveFor(shift, iso) : null, morning = routine.on ? morningPlan(iso) : null;
   const up = morning && `Stå opp ${approxClock({ time: morning.wake, approx: morning.leave?.approx && !!morning.reason })}`;
   if (!j && travel.home) refreshWeather(travel.home);
-  const w = !j && travel.home && forecastAt(travel.home, leave?.time ?? at(iso, '12:00')), dish = dishOn(iso);
+  const w = !j && travel.home && forecastAt(travel.home, leave?.time ?? at(iso, '12:00')), dish = menuOn(iso);
   const row = (label, ...content) => h('div', {}, h('dt', {}, label), h('dd', {}, content));
   return h('div', { class: 'tomorrow' },
     cardLink('tomorrow-open', iso, 'I morgen', fmt(iso, { weekday: 'long', day: 'numeric', month: 'long' })),
@@ -117,7 +117,8 @@ function tomorrowPart(iso, j) {
       up && row('Morgen', up),
       w && row('Vær', h('span', { class: 'with-icon' }, weatherIcon(w), h('span', {}, `${weatherShort(w)} ${leave ? 'når du går' : 'midt på dagen'}`)), h('small', { class: 'muted' }, 'Fra MET Norge')),
       todos.length > 0 && row('Gjøremål', todos.slice(0, 3).map(t => (t.time ? `${t.time} ${t.text}` : t.text)).join(', '), todos.length > 3 && ` og ${todos.length - 3} til`),
-      dish && row('Middag', dish.name)));
+      dish && row('Middag', dishLink(iso, 'tomorrow-dish')),
+      thawFor(iso) && row('I kveld', `${thawFor(iso).text}.`)));
 }
 /** Ett kort med reisen hjem, neste vakt og, om kvelden, morgendagen. */
 function topCard(today = todayISO(), now = nowTime()) {
@@ -137,15 +138,15 @@ function topCard(today = todayISO(), now = nowTime()) {
 
 /* ---------- Listene, kort fortalt på I dag ---------- */
 function listSummary(iso) {
-  const todos = todosOn(iso).filter(t => !t.done), { habits } = state.settings, left = habits.filter(x => !habitDone(x.id, iso)), dish = dishOn(iso);
+  const todos = todosOn(iso).filter(t => !t.done), { habits } = state.settings, left = habits.filter(x => !habitDone(x.id, iso)), dish = menuOn(iso);
   const names = list => list.slice(0, 3).join(', ') + (list.length > 3 ? ` og ${list.length - 3} til` : '');
   const inTimeline = state.settings.routine.on && mealTimes(iso, morningPlan(iso), eveningPlan(iso)).some(m => /middag/i.test(m.text));
-  const row = (view, title, text, count) => h('li', {}, h('button', { type: 'button', 'data-focus': `list-${view}`, onclick: () => openList(view) },
+  const row = (view, title, text, count, open = () => openList(view)) => h('li', {}, h('button', { type: 'button', 'data-focus': `list-${view}`, onclick: open },
     h('span', {}, h('strong', {}, title), h('small', {}, text)), h('span', { class: 'until' }, count || '›')));
   return h('ul', { class: 'link-list' },
     row('todos', 'Gjøremål', todos.length ? names(todos.map(t => t.text)) : 'Ingenting igjen i dag', todos.length),
     habits.length > 0 && row('habits', 'Vaner', left.length ? names(left.map(x => x.text)) : 'Alt er gjort i dag', left.length),
-    dish && !inTimeline && row('menu', 'Middag', dish.name));
+    dish && !inTimeline && row('menu', 'Middag', dish.name, '', dish.dish || dish.from ? () => openRecipe((dish.dish ?? dish.from).id, dish.dish && iso) : undefined));
 }
 
 /* ---------- Fane: Lister ---------- */
@@ -153,12 +154,12 @@ const LIST_VIEWS = { todos: 'Gjøremål', shopping: 'Handle', menu: 'Ukemeny', h
 function openList(view) { state.settings.listView = view; save(); showTab('lists'); }
 function renderLists() {
   const active = document.activeElement, focus = $('#lists').contains(active) && active.dataset.focus, iso = todayISO(), view = state.settings.listView;
-  const sections = { todos: () => todoSection(iso), shopping: shoppingSection, menu: menuSection, habits: () => habitSection(iso) };
+  const sections = { todos: () => todoSection(iso), shopping: () => [shoppingSection(), budgetSection()], menu: menuSection, habits: () => habitSection(iso) };
   $('#lists').replaceChildren(
     h('h1', {}, 'Lister'),
     h('div', { class: 'view-switch', role: 'group', 'aria-label': 'Liste' }, Object.entries(LIST_VIEWS).map(([v, text]) =>
       h('button', { type: 'button', 'data-focus': `view-${v}`, 'aria-pressed': String(v === view), onclick: () => { openList(v); } }, text))),
-    sections[view]());
+    ...[sections[view]()].flat());
   if (focus) $('#lists').querySelector(`[data-focus="${focus}"]`)?.focus({ preventScroll: true });
 }
 

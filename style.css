@@ -285,6 +285,26 @@ li.done .text { color: var(--muted); text-decoration-color: currentColor; }
 .todos .menu-day { gap: 10px; padding: 8px 4px 8px 16px; }
 .menu-day .cap { flex: none; width: 4.75rem; }
 .menu-day .cap::first-letter { text-transform: uppercase; }
+.todos .aisle { font-size: 1rem; margin: 16px 0 6px; }
+.todos .move.place { padding: 0 16px 12px 54px; }
+.move.place select { flex: 1; min-width: 0; }
+.dish-link { min-height: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; position: relative; }
+.dish-link::after { content: ''; position: absolute; inset: -12px -8px; }
+#recipe h3 { margin: 20px 0 6px; font-size: 1.0625rem; }
+#recipe ul, #recipe ol { margin: 0; padding-left: 1.4em; }
+#recipe li { padding: 3px 0; overflow-wrap: anywhere; }
+#recipe .actions, #recipe p:has(a) { margin-top: 20px; }
+#recipe a { color: var(--accent); }
+.todo-new + .actions { margin-top: 12px; }
+.sums { margin: 12px 0 0; }
+.sums div { display: flex; gap: 12px; padding: 6px 0; }
+.sums dt { flex: none; width: 6.5rem; color: var(--muted); }
+.sums dd { margin: 0; }
+.sums small { display: block; font-size: .875rem; }
+.todos .stock { justify-content: space-between; gap: 12px; padding: 8px 12px 8px 16px; }
+.todos .stock small { display: block; font-size: .875rem; color: var(--muted); }
+.todos .stock button { flex: none; width: auto; padding: 0 14px; border: 1px solid var(--line); color: var(--ink); font-size: 1rem; }
+.menu-day .cap small { display: block; color: var(--muted); }
 .menu-day select { flex: 1; min-width: 0; }
 .ring { flex: none; width: 40px; height: 40px; margin-right: 14px; fill: none; stroke: var(--line); stroke-width: 4; }
 .ring .full { stroke: var(--accent); stroke-linecap: round; transform: rotate(-90deg); transform-origin: center; }
