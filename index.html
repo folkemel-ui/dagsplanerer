@@ -31,6 +31,27 @@
   <section id="settings" hidden></section>
 </main>
 
+<button type="button" id="add" aria-label="Legg til gjøremål eller avtale" title="Legg til">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+
+<dialog id="adder" aria-labelledby="adder-title">
+  <form id="add-form" novalidate>
+    <h2 id="adder-title">Legg til</h2>
+    <label class="field">Hva?
+      <input name="text" type="text" maxlength="120" autocomplete="off">
+    </label>
+    <div class="field"><span id="add-day-label">Når?</span>
+      <div class="view-switch" id="add-days" role="group" aria-labelledby="add-day-label"></div>
+      <input name="date" type="date" aria-label="Dag" max="2199-12-31">
+    </div>
+    <div class="actions" id="add-actions">
+      <button type="button" data-kind="todo">Lagre gjøremål</button>
+      <button type="button" data-kind="event">Videre til avtale</button>
+    </div>
+    <button type="button" id="add-cancel">Avbryt</button>
+  </form>
+</dialog>
+
 <dialog id="editor" aria-labelledby="editor-title">
   <form id="event-form" novalidate>
     <h2 id="editor-title"></h2>

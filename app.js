@@ -238,7 +238,9 @@ function monthPay(prefix) {
 const kr = n => `${Math.round(n).toLocaleString('nb-NO')} kr`;
 function payPanel() {
   const t = monthPay(month), paid = state.settings.pay.rate > 0;
-  if (!t.count && !t.incomplete) return null;
+  const scan = text => h('button', { type: 'button', 'data-focus': 'scan', onclick: () => $('#shift-image').click() }, text);
+  if (!t.count && !t.incomplete) return h('section', { class: 'pay' },
+    h('p', { class: 'muted' }, `Ingen vakter i ${fmt(`${month}-01`, { month: 'long' })}. Du kan hente dem fra et skjermbilde.`), scan('Hent vakter'));
   const row = (name, minutes, sum, cls) => h('tr', { class: cls }, h('th', { scope: 'row' }, name),
     h('td', {}, minutes == null ? '' : remaining(minutes) || '0 min'), paid && h('td', {}, kr(sum)));
   return h('section', { class: 'pay' },
@@ -249,7 +251,7 @@ function payPanel() {
       row('Totalt', t.minutes, t.base + t.extra, 'total'),
       paid && t.extra > 0 && row('Herav tillegg', null, t.extra, 'part'))),
     t.incomplete > 0 && h('p', { class: 'muted' }, `${t.incomplete} ${t.incomplete === 1 ? 'vakt' : 'vakter'} uten sluttid er ikke regnet med.`),
-    !paid && h('button', { type: 'button', onclick: () => openSettings('pay') }, 'Legg inn timesats'));
+    h('div', { class: 'actions' }, !paid && h('button', { type: 'button', onclick: () => openSettings('pay') }, 'Legg inn timesats'), scan('Hent vakter på nytt')));
 }
 
 /* ---------- Fane 1: I dag ---------- */
@@ -268,7 +270,7 @@ function nextShift(today = todayISO(), now = nowTime()) {
 function todosOn(iso, today = todayISO()) {
   return state.todos.filter(t => (t.done ? t.done === iso : iso === today ? t.date <= today : iso > today && t.date === iso));
 }
-let todoDraft = '', todoDate = '';
+let todoDraft = '', todoDate = '', todoDateOpen = false;
 
 function checkRow({ text, note, checked, focus, toggle, remove, action, below }) {
   return h('li', { class: checked && 'done' },
@@ -292,7 +294,7 @@ function todoForm(fixedDay) {
     type: 'text', maxlength: '200', placeholder: 'Nytt gjøremål', 'aria-label': 'Nytt gjøremål', autocomplete: 'off',
     enterkeyhint: 'done', value: todoDraft, 'data-focus': 'todo-new', oninput: ev => { todoDraft = ev.target.value; },
   });
-  const date = !fixedDay && h('input', { type: 'date', 'aria-label': 'Dag', min: today, max: '2199-12-31', value: todoDate, 'data-focus': 'todo-date',
+  const date = !fixedDay && todoDateOpen && h('input', { type: 'date', 'aria-label': 'Dag', min: today, max: '2199-12-31', value: todoDate, 'data-focus': 'todo-date',
     onchange: ev => { todoDate = isDate(ev.target.value) && ev.target.value >= todayISO() ? ev.target.value : todayISO(); ev.target.value = todoDate; } });
   return h('form', { class: 'todo-new', onsubmit: ev => {
     ev.preventDefault();
@@ -300,12 +302,14 @@ function todoForm(fixedDay) {
     if (todo) {
       state.todos.push(todo);
       if (!save()) return;
-      todoDraft = ''; todoDate = '';
+      todoDraft = ''; todoDate = ''; todoDateOpen = false;
       render();
       if (!fixedDay && day > todayISO()) toast(`Lagt til ${fmt(day, { weekday: 'long', day: 'numeric', month: 'long' })}`);
     }
     $(`#${tab} [data-focus="todo-new"]`).focus();
-  } }, input, date, h('button', { type: 'submit' }, 'Legg til'));
+  } }, input, date, h('button', { type: 'submit' }, 'Legg til'),
+    !fixedDay && !todoDateOpen && h('button', { type: 'button', class: 'quiet', 'data-focus': 'todo-pick',
+      onclick: () => { todoDateOpen = true; render(); $(`#${tab} [data-focus="todo-date"]`).focus(); } }, 'Velg en annen dag'));
 }
 let upcomingOpen = false;
 function todoSection(iso) {
@@ -419,11 +423,9 @@ function renderCalendar() {
   $('#calendar').replaceChildren(
     h('header', { class: 'cal-head' },
       h('h1', { class: 'cap' }, week ? weekTitle() : fmt(`${month}-01`, { month: 'long', year: 'numeric' })),
-      h('button', { type: 'button', class: 'scan', 'data-focus': 'scan', onclick: () => $('#shift-image').click() }, 'Hent vakter'),
       h('button', { type: 'button', class: 'icon', 'data-focus': 'prev', 'aria-label': week ? 'Forrige uke' : 'Forrige måned', onclick: () => movePeriod(-1) }, '‹'),
       h('button', { type: 'button', class: 'icon', 'data-focus': 'next', 'aria-label': week ? 'Neste uke' : 'Neste måned', onclick: () => movePeriod(1) }, '›'),
       h('button', { type: 'button', 'data-focus': 'today', onclick: () => { select(todayISO()); renderCalendar(); } }, 'I dag'),
-      h('button', { type: 'button', class: 'primary', 'data-focus': 'new', onclick: () => openEditor(null, selected) }, 'Ny avtale'),
       viewSwitch()),
     h('div', { class: 'cal-body' }, week ? weekView() : monthGrid(),
       h('div', { class: 'day-panel' },
@@ -654,6 +656,51 @@ $('#delete-one').addEventListener('click', () => {
   });
 });
 
+/* ---------- Pluss-knappen ---------- */
+const adder = $('#adder'), addFields = $('#add-form').elements;
+/** I kalenderen foreslås dagen du ser på, og avtale kommer først. Ellers i dag og gjøremål. */
+const addKind = () => (tab === 'calendar' ? 'event' : 'todo');
+let addDateOpen = false;
+function syncAdder() {
+  const today = todayISO(), date = addFields.date.value;
+  $('#add-days').replaceChildren(...[['I dag', today], ['I morgen', addDays(today, 1)], ['Annen dag', '']].map(([text, iso]) => h('button', {
+    type: 'button', 'aria-pressed': String(iso ? !addDateOpen && date === iso : addDateOpen),
+    onclick: () => { addDateOpen = !iso; if (iso) addFields.date.value = iso; syncAdder(); },
+  }, text)));
+  addFields.date.hidden = !addDateOpen;
+}
+$('#add').addEventListener('click', () => {
+  const today = todayISO(), date = tab === 'calendar' ? selected : today;
+  addFields.text.value = '';
+  addFields.date.value = date;
+  addDateOpen = date !== today && date !== addDays(today, 1);
+  const buttons = [...$('#add-actions').children].sort((a, b) => (b.dataset.kind === addKind()) - (a.dataset.kind === addKind()));
+  for (const b of buttons) b.className = b.dataset.kind === addKind() ? 'primary' : '';
+  $('#add-actions').append(...buttons);
+  syncAdder();
+  adder.showModal();
+  addFields.text.focus();
+});
+function addSubmit(kind) {
+  const text = addFields.text.value.trim(), date = addFields.date.value, today = todayISO();
+  if (!isDate(date)) return addFields.date.focus();
+  if (kind === 'event') {
+    adder.close();
+    openEditor(null, date);
+    f.title.value = text;
+    return;
+  }
+  if (!text) return addFields.text.focus();
+  adder.close();
+  const day = date < today ? today : date;
+  state.todos.push(cleanTodo({ text, date: day }));
+  if (save()) toast(`Gjøremål lagt til ${day === today ? 'i dag' : day === addDays(today, 1) ? 'i morgen' : fmt(day, { weekday: 'long', day: 'numeric', month: 'long' })}`);
+  render();
+}
+for (const b of $('#add-actions').children) b.addEventListener('click', () => addSubmit(b.dataset.kind));
+$('#add-form').addEventListener('submit', ev => { ev.preventDefault(); addSubmit(addKind()); });
+$('#add-cancel').addEventListener('click', () => adder.close());
+
 /* ---------- Hent vakter fra skjermbilde ---------- */
 const importer = $('#importer'), importForm = $('#import-form');
 let scanned = null;
@@ -752,6 +799,7 @@ function showTab(name) {
   for (const b of document.querySelectorAll('.tabs button')) {
     if (b.dataset.tab === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
+  $('#add').hidden = name === 'settings';
   render();
   scrollTo(0, 0);
 }
