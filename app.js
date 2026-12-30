@@ -102,6 +102,7 @@ function cleanState(raw) {
     learn: cleanLearn(raw?.learn),
     chores: cleanChores(raw?.chores),
     birthdays: cleanBirthdays(raw?.birthdays),
+    packing: cleanPacking(raw?.packing),
     calendar: cleanCalendar(raw?.calendar),
     food: cleanFood(raw?.food),
     habitLog: cleanHabitLog(raw?.habitLog),
@@ -416,7 +417,7 @@ function renderToday() {
     h('div', {}, greeting(iso), nextUp(items, iso), dayStripe(iso), topCard(), weekReview(iso, now), calendarNote(), giftNotes(), learnNote(), shortNightNotes(), items.length ? list : h('div', { class: 'empty' }, picture('fri-dag'),
       h('p', {}, 'Ingenting er planlagt i dag.'),
       h('button', { type: 'button', onclick: () => { select(iso); showTab('calendar'); } }, 'Åpne kalenderen')),
-      checklistSection(iso), listSummary(iso)));
+      checklistSection(iso), tripSection(false), listSummary(iso)));
   if (focus) $('#today').querySelector(`[data-focus="${focus}"]`)?.focus({ preventScroll: true });
 }
 
@@ -552,6 +553,7 @@ function settingsPages() {
     habits: ['Vaner', count(s.habits.length, 'vane', 'vaner'), habitSettings],
     chores: ['Husarbeid', state.chores.length ? `${state.chores.length} på rundgang` : 'Ikke satt opp', choreSettings],
     birthdays: ['Bursdager', count(state.birthdays.length, 'bursdag', 'bursdager'), birthdaySettings],
+    packing: ['Pakkelister', count(state.packing.lists.length, 'liste', 'lister'), packingSettings],
     travel: ['Reise til jobb', home && work ? `${home.name} til ${work.name}` : 'Ikke satt opp', travelSettings],
     pay: ['Lønn', s.pay.rate > 0 ? `${s.pay.rate.toLocaleString('nb-NO')} kr i timen` : 'Timesats mangler', paySettings],
     checklist: ['Huskeliste for vakter', count(s.checklist.length, 'ting', 'ting'), checklistSettings],

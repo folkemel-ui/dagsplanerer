@@ -2,8 +2,8 @@
 // Appen brukes alltid i én hel versjon. En ny versjon lastes ned ved siden av, kontrolleres fil for fil,
 // og tas først i bruk når alt er på plass. Kontrollsummene fylles inn av versjon.sh.
 const FILES = {
-  './': 'sha256-U6bz1vMPC1S3xr13oXF2vUE0GG4d74a0SGMyU96Wo00=',
-  'style.css': 'sha256-sXM//LrmrdjOdJ80D516QXe+Cep1hr36Jke91zjcpQM=',
+  './': 'sha256-G3u1ONu0PTdBeYv6wqukg1XMHOvkZpH/OWBBRd1LWEw=',
+  'style.css': 'sha256-IoO4MqOgpe1xyYPtpnFhX+Y12YgvxUVs1EHqUpMd2d0=',
   'icons.js': 'sha256-hnHmcSP9CwIdLHUC+pOBLx72Vuh2Dzn+Covyu1ciCF0=',
   'tegninger.js': 'sha256-orf1PZ0PHRNBPqtf9k44DeKdYIEymcLm88SH27SIseM=',
   'scan.js': 'sha256-sxdN3qDJX8ACRnTm0eQBXkky9v1WDc1KXXEe0qgJzOA=',
@@ -12,17 +12,18 @@ const FILES = {
   'routine.js': 'sha256-a5GgNLuO4WG5L1fXQ/bk/KzaBbNykyR8G3+0/wgzb/A=',
   'food.js': 'sha256-IC+kwytGiv4aNPGVxW1uif5H228FdtW7LVKI/xFE44k=',
   'meals.js': 'sha256-MYuuDEXI6cEeDtbYS4fe6DHXCQl53uybbLXUQEvs1QA=',
-  'plan.js': 'sha256-tHye/0jWDoqHoFZNqCwgCcVnyGIPSYpQclEto6Zj0s0=',
+  'plan.js': 'sha256-ErXp3aPAZPUN43J1O39i84BlCE/PB1jpKOF+TVXVL3M=',
   'smart.js': 'sha256-YVL/Wh0QKAmBVfzlIOzOLkB1CRi5NfjNDHIfq7MOsZw=',
   'learn.js': 'sha256-glOzWvVYyMXZnsbhaYBp05VIsBQQ9GLKbbtS92LhPgk=',
-  'calendar.js': 'sha256-KcluTrhuUwQUr+wt2gGkwrxPrwrcGM+YGjSQbnawHvg=',
+  'calendar.js': 'sha256-2RKA5reznST7OshWOdmDcGfZ8S2UP62wqTClOQauWQA=',
   'chores.js': 'sha256-iVS+Prdo03Ksud5kGnPr3pqPc2A65tldu/X5VIUWqeA=',
   'birthdays.js': 'sha256-mJ5nQBsk+ITV57ymM4jrLdvcTJqRfxKbk0KH/2+ngo0=',
-  'app.js': 'sha256-omP84Lyzrxba99yli0ShktAmzYh0w4bpKo9qqQCedPs=',
+  'packing.js': 'sha256-iAHlrByw6aWsPqsQhlrVBakBqie3aSchrAbPc1fvjvI=',
+  'app.js': 'sha256-DU4eNjJSeSQ0D7PxOBZPBO7mQ7haHTqAzBLoNI0ZwS8=',
   'manifest.webmanifest': 'sha256-pZ4VDNafZgO1My2CxCU4H0HTKs34ZWS9pbb7WzyRPhY=',
   'icons/icon-192.png': 'sha256-RTBQi/XfRep+y1f0paDj6Nb6S4XCAPI8UAOMz3qLfOo=',
 };
-const CACHE = 'dagsplanerer-94b88c008a92';
+const CACHE = 'dagsplanerer-b645b775a419';
 
 self.addEventListener('install', e => {
   // Stemmer ikke én av filene, avbrytes alt, og nettleseren prøver igjen neste gang

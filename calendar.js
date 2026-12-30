@@ -5,6 +5,7 @@ const SHORTCUT = 'Dagsplanerer', CAL_DAYS = 30;
 const CAL_PARTS = {
   events: ['Vakter og avtaler', 'Heldagsavtaler legges kl. 09:00'],
   birthdays: ['Bursdager og gaver', 'På dagen og to uker før, kl. 09:00'],
+  packing: ['Pakking til tur', 'Kvelden før avreise, kl. 18:00'],
   leave: ['Når du må gå til jobb', 'Reisetiden er et anslag til avgangene er hentet'],
   todos: ['Gjøremål med klokkeslett', ''],
   cook: ['Start middagen', 'Følger ukemenyen og dagsrytmen'],
@@ -29,6 +30,7 @@ function calendarItems(now = Date.now()) {
       const start = at(iso, e.allDay ? '09:00' : e.start);
       add(e.allDay ? `${e.title} (hele dagen)` : e.title, start, e.end ? shiftEnd(e, iso) : start + 30 * MIN, true);
     }
+    if (parts.packing) for (const x of tripsNow(today)) if (addDays(x.date, -1) === iso) add(`Pakk til tur: ${x.name}`, at(iso, '18:00'), at(iso, '18:30'), true);
     if (parts.leave && hasTravel()) for (const e of timedShifts(iso).slice(0, 1)) {
       const leave = leaveFor(e, iso, true);
       add(`Gå til jobb${leave.approx ? ' (ca.)' : ''}`, leave.time, leave.time + 5 * MIN);

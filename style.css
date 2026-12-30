@@ -316,6 +316,15 @@ li.done .text { color: var(--muted); text-decoration-color: currentColor; }
 .setting.chore-new:has(.year) select { padding-left: 10px; }
 .setting.chore-new:has(.year) select:nth-of-type(2) { flex-grow: 1.6; }
 .person > :not(summary) { border-top: 1px solid var(--line); }
+.trip { margin-bottom: 12px; padding: 0 16px 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.trips .trip > summary { justify-content: space-between; gap: 12px; min-height: 60px; text-decoration: none; }
+.trip > summary small { display: block; font-size: .875rem; color: var(--muted); }
+.trips .trip ul { margin: 0 -16px 12px; border-width: 1px 0; border-radius: 0; }
+.trip-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.setting.pack-start { flex-wrap: nowrap; align-items: end; }
+.pack-start label { flex: 1; min-width: 0; font-size: .875rem; color: var(--muted); }
+.pack-start input { display: block; width: 100%; min-width: 0; margin-top: 4px; }
+.pack-start button { flex: none; }
 .setting.guide { display: block; margin: 0; padding-left: 2.4em; }
 .guide li { padding: 5px 0; }
 .todos .stock { justify-content: space-between; gap: 12px; padding: 8px 12px 8px 16px; }

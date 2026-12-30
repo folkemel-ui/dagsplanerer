@@ -154,7 +154,7 @@ const LIST_VIEWS = { todos: 'Gjøremål', shopping: 'Handle', menu: 'Ukemeny', h
 function openList(view) { state.settings.listView = view; save(); showTab('lists'); }
 function renderLists() {
   const active = document.activeElement, focus = $('#lists').contains(active) && active.dataset.focus, iso = todayISO(), view = state.settings.listView;
-  const sections = { todos: () => todoSection(iso), shopping: () => [shoppingSection(), budgetSection()], menu: menuSection, habits: () => habitSection(iso) };
+  const sections = { todos: () => [todoSection(iso), tripSection(true)].filter(Boolean), shopping: () => [shoppingSection(), budgetSection()], menu: menuSection, habits: () => habitSection(iso) };
   $('#lists').replaceChildren(
     h('h1', {}, 'Lister'),
     h('div', { class: 'view-switch', role: 'group', 'aria-label': 'Liste' }, Object.entries(LIST_VIEWS).map(([v, text]) =>
