@@ -2,8 +2,8 @@
 // Appen brukes alltid i én hel versjon. En ny versjon lastes ned ved siden av, kontrolleres fil for fil,
 // og tas først i bruk når alt er på plass. Kontrollsummene fylles inn av versjon.sh.
 const FILES = {
-  './': 'sha256-eq+cyONuvfOPfLmQkq7UyqDailcT472ePSXBqgUuld8=',
-  'style.css': 'sha256-UnhK9r+fmvZX2l7tthZOSXSANPz6dtgGsJvgpZma6HY=',
+  './': 'sha256-U6bz1vMPC1S3xr13oXF2vUE0GG4d74a0SGMyU96Wo00=',
+  'style.css': 'sha256-sXM//LrmrdjOdJ80D516QXe+Cep1hr36Jke91zjcpQM=',
   'icons.js': 'sha256-hnHmcSP9CwIdLHUC+pOBLx72Vuh2Dzn+Covyu1ciCF0=',
   'tegninger.js': 'sha256-orf1PZ0PHRNBPqtf9k44DeKdYIEymcLm88SH27SIseM=',
   'scan.js': 'sha256-sxdN3qDJX8ACRnTm0eQBXkky9v1WDc1KXXEe0qgJzOA=',
@@ -15,13 +15,14 @@ const FILES = {
   'plan.js': 'sha256-tHye/0jWDoqHoFZNqCwgCcVnyGIPSYpQclEto6Zj0s0=',
   'smart.js': 'sha256-YVL/Wh0QKAmBVfzlIOzOLkB1CRi5NfjNDHIfq7MOsZw=',
   'learn.js': 'sha256-glOzWvVYyMXZnsbhaYBp05VIsBQQ9GLKbbtS92LhPgk=',
-  'calendar.js': 'sha256-EKtoS1BQJdVW9wRLMtz8AuR8k+mR/Xga0LGkxUXX07c=',
+  'calendar.js': 'sha256-KcluTrhuUwQUr+wt2gGkwrxPrwrcGM+YGjSQbnawHvg=',
   'chores.js': 'sha256-iVS+Prdo03Ksud5kGnPr3pqPc2A65tldu/X5VIUWqeA=',
-  'app.js': 'sha256-pJcPnpv84+usZ8zVpv5p3O4Z5OOd+S+Eof1JJBoWzzw=',
+  'birthdays.js': 'sha256-mJ5nQBsk+ITV57ymM4jrLdvcTJqRfxKbk0KH/2+ngo0=',
+  'app.js': 'sha256-omP84Lyzrxba99yli0ShktAmzYh0w4bpKo9qqQCedPs=',
   'manifest.webmanifest': 'sha256-pZ4VDNafZgO1My2CxCU4H0HTKs34ZWS9pbb7WzyRPhY=',
   'icons/icon-192.png': 'sha256-RTBQi/XfRep+y1f0paDj6Nb6S4XCAPI8UAOMz3qLfOo=',
 };
-const CACHE = 'dagsplanerer-a1cf49c0f61f';
+const CACHE = 'dagsplanerer-94b88c008a92';
 
 self.addEventListener('install', e => {
   // Stemmer ikke én av filene, avbrytes alt, og nettleseren prøver igjen neste gang

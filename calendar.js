@@ -4,13 +4,14 @@
 const SHORTCUT = 'Dagsplanerer', CAL_DAYS = 30;
 const CAL_PARTS = {
   events: ['Vakter og avtaler', 'Heldagsavtaler legges kl. 09:00'],
+  birthdays: ['Bursdager og gaver', 'På dagen og to uker før, kl. 09:00'],
   leave: ['Når du må gå til jobb', 'Reisetiden er et anslag til avgangene er hentet'],
   todos: ['Gjøremål med klokkeslett', ''],
   cook: ['Start middagen', 'Følger ukemenyen og dagsrytmen'],
   bed: ['Når du bør legge deg', 'Følger dagsrytmen'],
 };
 const cleanCalendar = c => ({
-  parts: Object.fromEntries(Object.keys(CAL_PARTS).map(k => [k, typeof c?.parts?.[k] === 'boolean' ? c.parts[k] : k === 'events' || k === 'leave' || k === 'todos'])),
+  parts: Object.fromEntries(Object.keys(CAL_PARTS).map(k => [k, typeof c?.parts?.[k] === 'boolean' ? c.parts[k] : !['cook', 'bed'].includes(k)])),
   until: Number.isFinite(c?.until) ? c.until : 0, // hvor langt fram som ble sendt sist, 0 når det aldri er gjort
   sent: cleanTexts(c?.sent), // det faste som ble sendt sist, for å se om noe er endret
 });
@@ -22,7 +23,9 @@ function calendarItems(now = Date.now()) {
   const add = (title, start, end, fixed) => { if (start > now) items.push({ title, start, end: Math.max(end, start + 5 * MIN), fixed }); };
   for (let n = 0; n < CAL_DAYS; n++) {
     const iso = addDays(today, n);
+    if (parts.birthdays) for (const title of birthdayAlerts(iso)) add(title, at(iso, '09:00'), at(iso, '09:30'), true);
     if (parts.events) for (const e of eventsOn(iso)) {
+      if (e.birthday) continue;
       const start = at(iso, e.allDay ? '09:00' : e.start);
       add(e.allDay ? `${e.title} (hele dagen)` : e.title, start, e.end ? shiftEnd(e, iso) : start + 30 * MIN, true);
     }

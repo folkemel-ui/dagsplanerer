@@ -101,6 +101,7 @@ function cleanState(raw) {
     routineDone: cleanTicks(raw?.routineDone),
     learn: cleanLearn(raw?.learn),
     chores: cleanChores(raw?.chores),
+    birthdays: cleanBirthdays(raw?.birthdays),
     calendar: cleanCalendar(raw?.calendar),
     food: cleanFood(raw?.food),
     habitLog: cleanHabitLog(raw?.habitLog),
@@ -153,7 +154,7 @@ function occursOn(e, iso) {
     case 'yearly': return d.getMonth() === s.getMonth() && sameDay();
   }
 }
-const eventsOn = iso => state.events.filter(e => occursOn(e, iso))
+const eventsOn = iso => state.events.filter(e => occursOn(e, iso)).concat(birthdayEvents(iso))
   .sort((a, b) => b.allDay - a.allDay || a.start.localeCompare(b.start) || a.title.localeCompare(b.title, 'nb'));
 
 /* ---------- DOM ---------- */
@@ -412,7 +413,7 @@ function renderToday() {
         h('p', {}, fmt(iso, { day: 'numeric', month: 'long', year: 'numeric' })),
         state.settings.weekNumbers && h('p', { class: 'muted' }, `Uke ${weekNumber(iso)}`),
         holiday(iso) && h('p', { class: 'red' }, holiday(iso)))),
-    h('div', {}, greeting(iso), nextUp(items, iso), dayStripe(iso), topCard(), weekReview(iso, now), calendarNote(), learnNote(), shortNightNotes(), items.length ? list : h('div', { class: 'empty' }, picture('fri-dag'),
+    h('div', {}, greeting(iso), nextUp(items, iso), dayStripe(iso), topCard(), weekReview(iso, now), calendarNote(), giftNotes(), learnNote(), shortNightNotes(), items.length ? list : h('div', { class: 'empty' }, picture('fri-dag'),
       h('p', {}, 'Ingenting er planlagt i dag.'),
       h('button', { type: 'button', onclick: () => { select(iso); showTab('calendar'); } }, 'Åpne kalenderen')),
       checklistSection(iso), listSummary(iso)));
@@ -550,6 +551,7 @@ function settingsPages() {
       () => [h('h2', {}, 'Retter'), foodSettings(), h('h2', {}, 'Har hjemme'), pantrySettings(), h('h2', {}, 'Matbudsjett'), budgetSettings(), h('h2', {}, 'Rekkefølge i butikken'), aisleSettings(), h('h2', {}, 'Måltider'), mealEditor()]],
     habits: ['Vaner', count(s.habits.length, 'vane', 'vaner'), habitSettings],
     chores: ['Husarbeid', state.chores.length ? `${state.chores.length} på rundgang` : 'Ikke satt opp', choreSettings],
+    birthdays: ['Bursdager', count(state.birthdays.length, 'bursdag', 'bursdager'), birthdaySettings],
     travel: ['Reise til jobb', home && work ? `${home.name} til ${work.name}` : 'Ikke satt opp', travelSettings],
     pay: ['Lønn', s.pay.rate > 0 ? `${s.pay.rate.toLocaleString('nb-NO')} kr i timen` : 'Timesats mangler', paySettings],
     checklist: ['Huskeliste for vakter', count(s.checklist.length, 'ting', 'ting'), checklistSettings],
@@ -654,6 +656,7 @@ function checkClash() {
 form.addEventListener('input', checkClash);
 form.addEventListener('change', checkClash);
 function openEditor(event, iso) {
+  if (event?.birthday) return openBirthday(event.birthday);
   editing = event; editingDay = iso;
   const start = fromMin(Math.min(new Date().getHours() + 1, 23) * 60);
   const e = event ?? { title: '', date: iso, allDay: false, start, end: endFor(start, state.settings.duration), repeat: 'none', until: '', color: 'blue', note: '' };

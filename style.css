@@ -306,6 +306,16 @@ li.done .text { color: var(--muted); text-decoration-color: currentColor; }
 .setting.chore .pair { flex: 1 1 100%; min-width: 0; max-width: 100%; }
 .setting.chore .pair select, .setting.chore-new select { flex: 1 1 0; min-width: 0; width: 0; max-width: none; }
 .setting.chore-new input, .setting.chore-new button { flex: 1 1 100%; }
+.setting.chore-new { gap: 8px; }
+.setting.chore-new input.year { flex: 1 1 0; width: 0; min-width: 0; }
+.person + .person { border-top: 1px solid var(--line); }
+.person > summary { cursor: pointer; flex-wrap: nowrap; }
+.person > summary > span:first-child { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.person > summary > .until { flex: none; width: auto; min-width: 0; margin: 0; }
+.person[open] > summary > .until { transform: rotate(90deg); }
+.setting.chore-new:has(.year) select { padding-left: 10px; }
+.setting.chore-new:has(.year) select:nth-of-type(2) { flex-grow: 1.6; }
+.person > :not(summary) { border-top: 1px solid var(--line); }
 .setting.guide { display: block; margin: 0; padding-left: 2.4em; }
 .guide li { padding: 5px 0; }
 .todos .stock { justify-content: space-between; gap: 12px; padding: 8px 12px 8px 16px; }
