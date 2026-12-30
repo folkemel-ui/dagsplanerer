@@ -103,6 +103,7 @@ function cleanState(raw) {
     chores: cleanChores(raw?.chores),
     birthdays: cleanBirthdays(raw?.birthdays),
     packing: cleanPacking(raw?.packing),
+    routes: cleanRoutes(raw?.routes),
     calendar: cleanCalendar(raw?.calendar),
     food: cleanFood(raw?.food),
     habitLog: cleanHabitLog(raw?.habitLog),
@@ -765,6 +766,11 @@ function addSubmit(kind) {
 }
 for (const b of $('#add-actions').children) b.addEventListener('click', () => addSubmit(b.dataset.kind));
 $('#add-form').addEventListener('submit', ev => { ev.preventDefault(); addSubmit(addKind()); });
+$('#add-trip').addEventListener('click', () => {
+  const { text, date } = addFields;
+  adder.close();
+  openPlanner(isDate(date.value) ? date.value : undefined, text.value.trim());
+});
 $('#add-cancel').addEventListener('click', () => adder.close());
 
 /* ---------- Hent vakter fra skjermbilde ---------- */

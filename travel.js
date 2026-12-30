@@ -4,15 +4,15 @@
 const TRAVEL_KEY = 'dagsplanerer.reise';
 const ENTUR = { 'ET-Client-Name': 'privat-dagsplanerer' };
 const MIN = 60000;
-const VEHICLES = { tram: 'Bane', bus: 'Buss', coach: 'Buss', rail: 'Tog', metro: 'T-bane', water: 'Båt' };
+const VEHICLES = { tram: 'Bane', bus: 'Buss', coach: 'Buss', rail: 'Tog', metro: 'T-bane', water: 'Båt', air: 'Fly' };
 
 const at = (iso, time) => { const d = parse(iso); d.setHours(0, toMin(time), 0, 0); return d.getTime(); };
 const clock = ms => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 
+const cleanStop = s => (s && /^NSR:StopPlace:\d+$/.test(s.id) && typeof s.name === 'string' ? { id: s.id, name: s.name } : null);
 function cleanTravel(t) {
-  const stop = s => (s && /^NSR:StopPlace:\d+$/.test(s.id) && typeof s.name === 'string' ? { id: s.id, name: s.name } : null);
   const minutes = (v, fallback) => (Number.isInteger(v) && v >= 0 && v <= 120 ? v : fallback);
-  return { home: stop(t?.home), work: stop(t?.work), walkHome: minutes(t?.walkHome, 5), walkWork: minutes(t?.walkWork, 5), early: minutes(t?.early, 10) };
+  return { home: cleanStop(t?.home), work: cleanStop(t?.work), walkHome: minutes(t?.walkHome, 5), walkWork: minutes(t?.walkWork, 5), early: minutes(t?.early, 10) };
 }
 
 /* ---------- Hvilken reise er aktuell nå? ---------- */
@@ -47,7 +47,7 @@ const TRIP = `{ tripPatterns { legs { mode expectedStartTime aimedStartTime expe
 
 async function fetchTrips(j, searches) {
   const parts = searches.map((s, i) =>
-    `s${i}: trip(from: {place: "${j.from.id}"}, to: {place: "${j.to.id}"}, dateTime: "${new Date(s.time).toISOString()}", arriveBy: ${s.arriveBy}, numTripPatterns: 6) ${TRIP}`);
+    `s${i}: trip(from: {place: "${j.from.id}"}, to: {place: "${j.to.id}"}, dateTime: "${new Date(s.time).toISOString()}", arriveBy: ${s.arriveBy}, numTripPatterns: 6${s.within ? `, searchWindow: ${s.within}` : ''}) ${TRIP}`);
   const res = await fetch('https://api.entur.io/journey-planner/v3/graphql', {
     method: 'POST', headers: { ...ENTUR, 'Content-Type': 'application/json' },
     body: JSON.stringify({ query: `{ ${parts.join(' ')} }` }), signal: AbortSignal.timeout(12000),
@@ -185,9 +185,8 @@ function travelBody(j, brief) {
 }
 
 /* ---------- Innstillinger ---------- */
-function stopPicker(key, label) {
-  const travel = state.settings.travel, stop = travel[key];
-  const set = value => { travel[key] = value; save(); renderSettings(); };
+/** Velg holdeplass med søk. set får holdeplassen, eller null når den skal endres. */
+function stopSearch(label, stop, set) {
   if (stop) return h('div', { class: 'setting' }, h('span', {}, label, h('small', {}, stop.name)),
     h('button', { type: 'button', 'aria-label': `Endre ${label.toLowerCase()}`, onclick: () => set(null) }, 'Endre'));
   const results = h('div', { class: 'stops', role: 'status' });
@@ -199,17 +198,18 @@ function stopPicker(key, label) {
     try {
       const res = await fetch(`https://api.entur.io/geocoder/v1/autocomplete?${new URLSearchParams({ text, lang: 'no', size: 6, layers: 'venue' })}`, { headers: ENTUR, signal: AbortSignal.timeout(10000) });
       if (!res.ok) throw new Error();
-      const found = (await res.json()).features.map(f => cleanTravel({ home: { id: f.properties.id, name: f.properties.label } }).home).filter(Boolean);
+      const found = (await res.json()).features.map(f => cleanStop({ id: f.properties.id, name: f.properties.label })).filter(Boolean);
       content = found.length ? found.map(s => h('button', { type: 'button', onclick: () => set(s) }, s.name)) : ['Fant ingen holdeplass med det navnet.'];
     } catch { content = ['Får ikke søkt nå. Sjekk at du har nett.']; }
     if (id === latest) results.replaceChildren(...content);
   };
   return h('div', { class: 'setting stop-search' }, h('label', {}, label,
-    h('input', { type: 'text', autocomplete: 'off', placeholder: 'Søk etter holdeplass', oninput: ev => {
+    h('input', { type: 'text', autocomplete: 'off', placeholder: 'Søk etter holdeplass', onkeydown: ev => { if (ev.key === 'Enter') ev.preventDefault(); }, oninput: ev => {
       clearTimeout(timer);
       timer = setTimeout(search, 350, ev.target.value.trim());
     } })), results);
 }
+const stopPicker = (key, label) => stopSearch(label, state.settings.travel[key], value => { state.settings.travel[key] = value; save(); renderSettings(); });
 function travelSettings() {
   const travel = state.settings.travel;
   const minutes = (key, label, hint) => h('label', { class: 'setting' }, h('span', {}, label, h('small', {}, hint)),
