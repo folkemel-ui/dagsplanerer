@@ -194,7 +194,7 @@ function eventButton(e, iso, live) {
   },
     h('span', { class: 'time' }, e.allDay ? 'Hele dagen' : e.start, e.end && h('small', {}, `til ${e.end}`)),
     h('span', {},
-      h('span', { class: 'title' }, h('span', { class: 'swatch', color: e.color }), h('span', {}, e.title)),
+      h('span', { class: 'title' }, live && isShift(e) ? h('span', { class: 'icon-slot tint', color: e.color }, icon('jobb')) : h('span', { class: 'swatch', color: e.color }), h('span', {}, e.title)),
       current && h('div', { class: 'status' }, `Pågår, ${remaining(toMin(e.end) - toMin(now))} igjen`),
       e.note && h('div', { class: 'note' }, e.note))));
 }

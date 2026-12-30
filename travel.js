@@ -148,6 +148,7 @@ function currentLeave(now = Date.now()) {
 }
 
 /** Reisen til toppkortet. «brief» er for vakter lenger fram: bare når du må gå, resten bak et trykk. */
+const legIcon = l => icon(!l.name ? 'gaa' : l.name.startsWith('Buss') ? 'buss' : /^(Bane|T-bane|Trikk|Tog)/.test(l.name) ? 'bane' : '');
 function travelBody(j, brief) {
   refreshTravel(j);
   const key = journeyKey(j), entry = travelCache[key], failed = !!travelFailed[key];
@@ -163,7 +164,7 @@ function travelBody(j, brief) {
   const wait = Math.floor((leave - now) / MIN), soon = wait < 90, where = work ? 'hjemmefra' : 'fra jobb';
   const margin = Math.floor((j.shift - arrive) / MIN);
   const warning = !work ? '' : margin < 0 ? `${remaining(-margin)} for sent til vakten` : margin < j.early ? margin ? `Bare ${remaining(margin)} før vakten` : 'Akkurat når vakten starter' : '';
-  const rides = best.legs.filter(l => l.name), late = rides.find(l => l.late > 0), legs = h('ol', {}, best.legs.map(l => h('li', {}, legText(l))));
+  const rides = best.legs.filter(l => l.name), late = rides.find(l => l.late > 0), legs = h('ol', {}, best.legs.map(l => h('li', { class: 'with-icon' }, legIcon(l), h('span', {}, legText(l)))));
   const target = `${work ? 'På jobb' : 'Hjemme'} ${clock(arrive)}`;
   return [
     brief ? h('p', {}, `Gå ${where} ${day}${clock(leave)}. ${target}.`) : h('div', { class: 'travel-head' },

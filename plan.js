@@ -90,7 +90,7 @@ function tomorrowPart(iso, j) {
     j && travelBody(j),
     (up || w || todos.length > 0 || dish) && h('dl', {},
       up && row('Morgen', up),
-      w && row('Vær', `${weatherShort(w)} ${leave ? 'når du går' : 'midt på dagen'}`, h('small', { class: 'muted' }, 'Fra MET Norge')),
+      w && row('Vær', h('span', { class: 'with-icon' }, weatherIcon(w), h('span', {}, `${weatherShort(w)} ${leave ? 'når du går' : 'midt på dagen'}`)), h('small', { class: 'muted' }, 'Fra MET Norge')),
       todos.length > 0 && row('Gjøremål', todos.slice(0, 3).map(t => t.text).join(', '), todos.length > 3 && ` og ${todos.length - 3} til`),
       dish && row('Middag', dish.name)));
 }

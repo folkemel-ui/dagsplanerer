@@ -15,6 +15,17 @@ function weatherText(code) {
   return `${strength}${kind}${showers ? 'byger' : ''}${c.includes('thunder') ? ' og torden' : ''}`;
 }
 
+/** Ikonet til været. Sterk vind vises når det ellers er opphold. */
+function weatherIcon({ code, wind }) {
+  const c = code.split('_')[0], time = code.endsWith('_night') ? 'natt' : 'dag';
+  if (c.includes('thunder')) return icon('torden');
+  if (c.includes('sleet')) return icon('sludd');
+  if (c.includes('snow')) return icon('snoe');
+  if (c.includes('rain')) return icon(c.includes('showers') ? 'regnbyger' : 'regn');
+  if (wind >= 8) return icon('vind');
+  return icon({ clearsky: `klart-${time}`, fair: `lettskyet-${time}`, partlycloudy: `lettskyet-${time}`, fog: 'taake' }[c] ?? 'skyet');
+}
+
 async function refreshWeather(stop) {
   const now = Date.now(), old = weatherCache[stop.id];
   if (weatherBusy.has(stop.id) || (old && now < old.expires) || now - (weatherFailed[stop.id] ?? 0) < 5 * MIN) return;
@@ -68,7 +79,7 @@ function weatherSection(j, leave) {
   const oldest = Math.min(...found.map(p => weatherCache[p.stop.id].fetched));
   return h('div', { class: 'weather' },
     advice && h('strong', {}, advice),
-    h('p', {}, found.map(p => `${weatherShort(p.w)} ${p.label}.`).join(' ')),
+    found.map(p => h('p', { class: 'with-icon' }, weatherIcon(p.w), h('span', {}, `${weatherShort(p.w)} ${p.label}`))),
     h('small', { class: 'muted' }, [
       'Vær fra MET Norge',
       Date.now() - oldest > 6 * 60 * MIN && `hentet ${fmt(toISO(new Date(oldest)), { day: 'numeric', month: 'long' })} kl. ${clock(oldest)}`,

@@ -130,8 +130,8 @@ function shortNights(today = todayISO()) {
 
 /* ---------- Tidslinje ---------- */
 const routineOpen = { morning: null, evening: null }; // null = åpen mens rutinen er aktuell
-const rhythmRow = (time, title, note, cls = '') => h('li', { class: `rhythm ${cls}` },
-  h('span', { class: 'time' }, time), h('span', {}, h('span', { class: 'what' }, title), note && h('small', {}, note)));
+const rhythmRow = (time, title, note, cls = '', name = '') => h('li', { class: `rhythm ${cls}` },
+  h('span', { class: 'time' }, time), h('span', { class: 'icon-slot' }, icon(name)), h('span', {}, h('span', { class: 'what' }, title), note && h('small', {}, note)));
 
 function routineRow(kind, title, steps, start, iso, now) {
   const done = state.routineDone.date === iso ? state.routineDone.ids : [], end = start + sumMinutes(steps);
@@ -145,7 +145,7 @@ function routineRow(kind, title, steps, start, iso, now) {
   return h('li', { class: `routine ${end < now ? 'past' : ''}` },
     h('details', { open: routineOpen[kind] ?? (now > start - 60 * MIN && now < end + 30 * MIN) },
       h('summary', { 'data-focus': `routine-${kind}`, onclick: ev => { routineOpen[kind] = !ev.currentTarget.parentElement.open; } },
-        h('span', {}, title), h('small', {}, `${clock(start)}–${clock(end)}${steps.every(s => done.includes(s.id)) ? ', alt er gjort' : ''}`)),
+        icon(kind === 'morning' ? 'morgenrutine' : 'kveldsrutine'), h('span', {}, title), h('small', {}, `${clock(start)}–${clock(end)}${steps.every(s => done.includes(s.id)) ? ', alt er gjort' : ''}`)),
       h('ul', {}, rows)));
 }
 
@@ -154,12 +154,12 @@ function rhythmItems(iso, now = Date.now()) {
   const r = state.settings.routine;
   if (!r.on) return [];
   const m = morningPlan(iso), e = eveningPlan(iso), meals = mealTimes(iso, m, e), items = [];
-  const add = (time, title, note, approx, cls, label = title) => items.push({ time, label, approx, el: rhythmRow(`${approx ? 'ca. ' : ''}${clock(time)}`, title, note, `${time < now ? 'past' : ''} ${cls ?? ''}`) });
+  const add = (time, title, note, approx, name, cls, label = title) => items.push({ time, label, approx, el: rhythmRow(`${approx ? 'ca. ' : ''}${clock(time)}`, title, note, `${time < now ? 'past' : ''} ${cls ?? ''}`, name) });
   const addEvening = (plan, day) => {
-    if (plan.home && hasTravel()) add(plan.home.time, 'Hjemme', '', plan.home.approx, '', '');
+    if (plan.home && hasTravel()) add(plan.home.time, 'Hjemme', '', plan.home.approx, 'hjemme', '', '');
     if (!plan.bed) return;
     if (r.evening.length) items.push({ time: plan.start + 1, label: 'Kveldsrutine', el: routineRow('evening', 'Kveldsrutine', r.evening, plan.start, day, now) });
-    add(plan.bed + 2, 'Legg deg', `${remaining(Math.max(0, plan.sleep))} søvn, opp ${clock(plan.wake)}`, plan.short && plan.home?.approx, plan.short ? 'short' : '');
+    add(plan.bed + 2, 'Legg deg', `${remaining(Math.max(0, plan.sleep))} søvn, opp ${clock(plan.wake)}`, plan.short && plan.home?.approx, 'legg-deg', plan.short ? 'short' : '');
   };
 
   // Rett etter midnatt hører kvelden fortsatt til dagen før
@@ -169,14 +169,14 @@ function rhythmItems(iso, now = Date.now()) {
     if (late.bed > midnight && now < late.bed + 60 * MIN) addEvening(late, yesterday);
   }
   if (m.nightHome) {
-    add(m.nightHome.time, 'Hjemme fra nattevakt', '', m.nightHome.approx, '', '');
-    add(m.nightHome.time, 'Legg deg', `${remaining(Math.max(0, Math.round((m.wake - m.nightHome.time) / MIN)))} søvn`, m.nightHome.approx);
+    add(m.nightHome.time, 'Hjemme fra nattevakt', '', m.nightHome.approx, 'hjemme', '', '');
+    add(m.nightHome.time, 'Legg deg', `${remaining(Math.max(0, Math.round((m.wake - m.nightHome.time) / MIN)))} søvn`, m.nightHome.approx, 'legg-deg');
   }
-  add(m.wake, 'Stå opp', m.note, m.leave?.approx && !!m.reason);
+  add(m.wake, 'Stå opp', m.note, m.leave?.approx && !!m.reason, 'staa-opp');
   if (m.steps.length) items.push({ time: m.wake + 1, el: routineRow('morning', r.split ? `Morgenrutine, ${DAY_TYPES[dayType(iso)].toLowerCase()}` : 'Morgenrutine', m.steps, m.wake, iso, now) });
-  if (m.ready) add(m.ready, 'Gjør deg klar', '', m.leave.approx);
-  if (m.leave?.travel) add(m.leave.time, 'Gå til jobb', m.leave.approx ? '' : `På jobb ${clock(m.leave.arrive)}`, m.leave.approx, '', 'Gå hjemmefra');
-  for (const x of meals) add(x.time + 3, x.text, /middag/i.test(x.text) && dishOn(iso)?.name, x.approx, 'meal');
+  if (m.ready) add(m.ready, 'Gjør deg klar', '', m.leave.approx, 'gjoer-deg-klar');
+  if (m.leave?.travel) add(m.leave.time, 'Gå til jobb', m.leave.approx ? '' : `På jobb ${clock(m.leave.arrive)}`, m.leave.approx, 'gaa', '', 'Gå hjemmefra');
+  for (const x of meals) add(x.time + 3, x.text, /middag/i.test(x.text) && dishOn(iso)?.name, x.approx, /matpakke/i.test(x.text) ? 'matpakke' : 'maaltid', 'meal');
   if (r.showFree) for (const g of freeTime(iso, m, e, meals)) {
     if (g.to - now < 15 * MIN) continue;
     const current = g.from <= now, from = current ? now : g.from, length = remaining(Math.ceil((g.to - from) / MIN));
