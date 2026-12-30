@@ -25,7 +25,7 @@ function openRecipe(id, iso) {
     !steps.length && !d.link && h('p', { class: 'muted' }, 'Retten har ingen oppskrift ennå.'),
     h('div', { class: 'actions' },
       h('button', { type: 'button', class: 'primary', onclick: () => box.close() }, 'Lukk'),
-      h('button', { type: 'button', onclick: () => { box.close(); openDish = d.id; openSettings('food'); $('#food-settings details[open]')?.scrollIntoView({ block: 'start' }); } }, 'Endre retten')),
+      h('button', { type: 'button', onclick: () => { box.close(); opened.dish = d.id; openSettings('food'); $('#food-settings details[open]')?.scrollIntoView({ block: 'start' }); } }, 'Endre retten')),
   ].flat().filter(Boolean));
   box.showModal();
   box.scrollTop = 0;
@@ -74,7 +74,7 @@ function weeklyMeals() {
 }
 
 /* ---------- Matbudsjett ---------- */
-let spentDraft = '', spentOpen = false;
+let spentDraft = '';
 const cleanSpent = list => (Array.isArray(list) ? list : []).filter(x => isDate(x?.date) && amount(x.amount) > 0 && x.date >= addDays(todayISO(), -400)).map(x => ({ id: idOf(x), date: x.date, amount: x.amount }));
 const spentIn = test => state.food.spent.filter(x => test(x.date)).reduce((sum, x) => sum + x.amount, 0);
 const spentWeek = iso => spentIn(date => mondayOf(date) === mondayOf(iso));
@@ -87,18 +87,17 @@ function budgetSection(today = todayISO()) {
   const months = [...new Set(spent.map(x => x.date.slice(0, 7)))].filter(m => m !== month).sort().reverse().slice(0, 6);
   return h('section', { class: 'todos budget' },
     h('h2', {}, 'Matbudsjett'),
-    h('form', { class: 'todo-new', onsubmit: ev => {
-      ev.preventDefault();
+    addForm({ class: 'todo-new' }, () => {
       const sum = toAmount(input.value);
       if (!sum) { toast('Skriv inn et beløp, for eksempel 349,90.'); return input.focus(); }
       spentDraft = '';
       change(`${kr(sum)} er lagt til`, () => { state.food.spent.push({ id: newId(), date: todayISO(), amount: sum }); });
-    } }, input, h('button', { type: 'submit' }, 'Legg til')),
+    }, input),
     (used > 0 || spent.length > 0 || budget > 0) && h('dl', { class: 'sums' },
       h('div', {}, h('dt', {}, 'Denne uka'), h('dd', {}, kr(spentWeek(today)))),
       h('div', {}, h('dt', {}, capital(name(today))), h('dd', {}, kr(used), budget > 0 && h('small', { class: used > budget ? 'warn' : 'muted' }, used > budget ? `${kr(used - budget)} over budsjettet` : `${kr(budget - used)} igjen av ${kr(budget)}`))),
       months.map(m => h('div', {}, h('dt', {}, capital(name(`${m}-01`))), h('dd', {}, kr(spentIn(date => date.startsWith(m))))))),
-    spent.length > 0 && h('details', { open: spentOpen, ontoggle: ev => { spentOpen = ev.target.open; } },
+    spent.length > 0 && h('details', { ...keepOpen('spent') },
       h('summary', { 'data-focus': 'spent' }, 'Siste handleturer'),
       h('ul', { class: 'cap-notes' }, [...spent].reverse().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10).map(x => h('li', { class: 'stock' }, h('span', {}, kr(x.amount), h('small', {}, fmt(x.date, { weekday: 'long', day: 'numeric', month: 'long' }))),
         h('button', { type: 'button', 'aria-label': `Slett ${kr(x.amount)}`, onclick: () => change('Handleturen er slettet', () => { state.food.spent = state.food.spent.filter(y => y.id !== x.id); }) }, 'Slett'))))));

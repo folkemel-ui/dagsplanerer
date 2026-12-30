@@ -19,7 +19,6 @@ const packList = id => state.packing.lists.find(x => x.id === id);
 const sameText = (a, b) => a.toLocaleLowerCase('nb') === b.toLocaleLowerCase('nb');
 const tripsNow = (today = todayISO()) => state.packing.trips.filter(x => x.date >= addDays(today, -PACK_KEEP)).sort((a, b) => a.date.localeCompare(b.date));
 
-let openTrip = '', openPack = '';
 function tripWhen(iso, today = todayISO()) {
   const n = daysTo(iso, today);
   if (n < 0) return `Reiste ${fmt(iso, { day: 'numeric', month: 'long' })}`;
@@ -29,7 +28,7 @@ function tripCard(trip) {
   const left = trip.items.filter(x => !x.done).length, list = packList(trip.list), gone = trip.date < todayISO();
   const extra = list ? trip.items.filter(x => !list.items.some(y => sameText(x.text, y.text))) : [];
   const input = h('input', { type: 'text', maxlength: '100', placeholder: 'Noe mer til denne turen', 'aria-label': `Ny ting til ${trip.name}`, autocomplete: 'off', enterkeyhint: 'done' });
-  return h('details', { class: 'trip', 'data-trip': trip.id, open: openTrip === trip.id, ontoggle: ev => { if (ev.target.open) openTrip = trip.id; else if (openTrip === trip.id) openTrip = ''; } },
+  return h('details', { class: 'trip', 'data-trip': trip.id, ...keepOneOpen('trip', trip.id) },
     h('summary', { 'data-focus': `trip-${trip.id}` }, h('span', {}, h('strong', {}, `Pakking: ${trip.name}`), h('small', {}, tripWhen(trip.date))), h('span', { class: 'until' }, left ? `${left} igjen` : 'Alt er pakket')),
     trip.items.length > 0 && h('ul', {}, trip.items.map(x => checkRow({
       text: x.text, checked: x.done, focus: `trip-item-${x.id}`,
@@ -40,11 +39,10 @@ function tripCard(trip) {
       },
       remove: () => change('Fjernet fra denne turen', () => { const t = tripOf(trip.id); t.items = t.items.filter(y => y.id !== x.id); }),
     }))),
-    h('form', { class: 'todo-new', onsubmit: ev => {
-      ev.preventDefault();
+    addForm({ class: 'todo-new' }, () => {
       if (input.value.trim()) { tripOf(trip.id).items.push(...cleanPackItems([{ text: input.value }])); save(); render(); }
       $(`#${tab} [data-trip="${trip.id}"] form input`).focus();
-    } }, input, h('button', { type: 'submit' }, 'Legg til')),
+    }, input),
     h('div', { class: 'trip-actions' },
       extra.length > 0 && h('button', { type: 'button', onclick: () => change(`Lagt til på listen ${list.name}`, () => { packList(trip.list).items.push(...extra.map(x => ({ id: newId(), text: x.text, done: false }))); }) }, 'Husk det nye til neste tur'),
       gone && left < trip.items.length && h('button', { type: 'button', onclick: () => change('Klar for pakking hjem', () => { for (const x of tripOf(trip.id).items) x.done = false; }) }, 'Pakk på nytt til hjemreisen'),
@@ -59,28 +57,26 @@ function tripSection(all) {
 }
 
 function packCard(list) {
-  const redraw = () => { save(); renderSettings(); };
+  const redraw = redrawSettings;
   const input = h('input', { type: 'text', maxlength: '100', placeholder: 'Ny ting', 'aria-label': `Ny ting på ${list.name}`, autocomplete: 'off', enterkeyhint: 'done' });
   const date = h('input', { type: 'date', 'aria-label': `Avreise, ${list.name}`, min: todayISO(), max: '2199-12-31', value: addDays(todayISO(), 1) });
-  return h('details', { class: 'person', 'data-pack': list.id, open: openPack === list.id, ontoggle: ev => { if (ev.target.open) openPack = list.id; else if (openPack === list.id) openPack = ''; } },
+  return h('details', { class: 'person', 'data-pack': list.id, ...keepOneOpen('pack', list.id) },
     h('summary', { class: 'setting' }, h('span', {}, list.name, h('small', {}, count(list.items.length, 'ting', 'ting'))), h('span', { class: 'until', 'aria-hidden': 'true' }, '›')),
     h('form', { class: 'setting pack-start', onsubmit: ev => {
       ev.preventDefault();
       if (!isDate(date.value) || date.value < todayISO()) return toast('Velg en avreisedag fra i dag og framover.');
       const [trip] = cleanPacking({ trips: [{ list: list.id, name: list.name, date: date.value, items: list.items.map(x => ({ text: x.text })) }] }).trips;
-      openTrip = trip.id;
+      opened.trip = trip.id;
       state.packing.trips.push(trip);
       openList('todos');
       $(`#lists [data-trip="${trip.id}"]`)?.scrollIntoView({ block: 'start' });
       toast(`Pakkingen til ${list.name} er klar.`);
     } }, h('label', {}, 'Avreise', date), h('button', { type: 'submit', class: 'primary' }, 'Start pakking')),
-    list.items.map(x => h('div', { class: 'setting step' }, h('span', {}, x.text), h('button', { type: 'button', class: 'danger', 'aria-label': `Fjern ${x.text}`, title: 'Fjern',
-      onclick: () => change('Fjernet fra listen', () => { const l = packList(list.id); l.items = l.items.filter(y => y.id !== x.id); }) }, '×'))),
-    h('form', { class: 'setting todo-new', 'data-add': '', onsubmit: ev => {
-      ev.preventDefault();
+    list.items.map(x => h('div', { class: 'setting step' }, h('span', {}, x.text), removeButton(x.text, () => change('Fjernet fra listen', () => { const l = packList(list.id); l.items = l.items.filter(y => y.id !== x.id); })))),
+    addForm({ class: 'setting todo-new', 'data-add': '' }, () => {
       if (input.value.trim()) { packList(list.id).items.push(...cleanPackItems([{ text: input.value }])); redraw(); }
       $(`[data-pack="${list.id}"] [data-add] input`).focus();
-    } }, input, h('button', { type: 'submit' }, 'Legg til')),
+    }, input),
     h('div', { class: 'setting' }, h('button', { type: 'button', class: 'danger', onclick: () => change('Pakkelisten er fjernet', () => { state.packing.lists = state.packing.lists.filter(x => x.id !== list.id); }) }, `Fjern listen ${list.name}`)));
 }
 function packingSettings() {
@@ -89,15 +85,14 @@ function packingSettings() {
   return [
     h('div', { class: 'group', id: 'packing-settings' },
       h('p', { class: 'setting hint' }, 'Åpne en liste, velg avreisedag og start pakkingen. Den ligger under Gjøremål på Lister, og på I dag fra to dager før.'),
-      h('form', { class: 'setting todo-new', onsubmit: ev => {
-        ev.preventDefault();
+      addForm({ class: 'setting todo-new' }, () => {
         const [list] = cleanPacking({ lists: [{ name: input.value }] }).lists;
         if (!list) return input.focus();
         lists.push(list);
-        openPack = list.id;
+        opened.pack = list.id;
         save(); renderSettings();
         $(`[data-pack="${list.id}"] [data-add] input`).focus();
-      } }, input, h('button', { type: 'submit' }, 'Legg til')),
+      }, input),
       !lists.length && h('div', { class: 'setting' }, h('button', { type: 'button', onclick: () => change('Forslagene er lagt inn', () => {
         state.packing.lists = cleanPacking({ lists: Object.entries(SUGGESTED_PACKING).map(([name, items]) => ({ name, items: items.map(text => ({ text })) })) }).lists;
       }) }, 'Bruk forslag til pakkelister'))),

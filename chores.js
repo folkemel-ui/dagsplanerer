@@ -60,20 +60,19 @@ function choreSettings() {
     h('p', { class: 'setting hint' }, 'Når noe nærmer seg, legges det i Gjøremål på en dag du har tid. Neste runde regnes fra dagen du krysser det av. Sletter du gjøremålet, hoppes runden over.'),
     chores.map(c => h('div', { class: 'setting chore' },
       h('span', {}, c.text, h('small', {}, choreStatus(c))),
-      h('button', { type: 'button', class: 'danger', 'aria-label': `Fjern ${c.text}`, title: 'Fjern', onclick: () => change('Husarbeidet er fjernet', () => {
+      removeButton(c.text, () => change('Husarbeidet er fjernet', () => {
         const x = state.chores.find(y => y.id === c.id), t = choreTodo(x);
         if (t && !t.done) state.todos = state.todos.filter(y => y.id !== t.id);
         state.chores = state.chores.filter(y => y.id !== c.id);
-      }) }, '×'),
+      })),
       h('div', { class: 'pair' },
         every(c.every, { 'aria-label': `Hvor ofte: ${c.text}`, onchange: ev => { c.every = Number(ev.target.value); redraw(); } }),
         length(c.minutes, { 'aria-label': `Hvor lang tid: ${c.text}`, onchange: ev => { c.minutes = Number(ev.target.value); const t = choreTodo(c); if (t && !t.done) t.minutes = c.minutes; redraw(); } })))),
-    h('form', { class: 'setting todo-new chore-new', onsubmit: ev => {
-      ev.preventDefault();
+    addForm({ class: 'setting todo-new chore-new' }, () => {
       if (!input.value.trim()) return input.focus();
       chores.push(...cleanChores([{ text: input.value, every: Number(newEvery.value), minutes: Number(newLength.value) }]));
       redraw();
       $('#chore-settings form input').focus();
-    } }, input, newEvery, newLength, h('button', { type: 'submit' }, 'Legg til')),
+    }, input, newEvery, newLength),
     !chores.length && h('div', { class: 'setting' }, h('button', { type: 'button', onclick: () => change('Forslagene er lagt inn', () => { state.chores = cleanChores(SUGGESTED_CHORES); }) }, 'Bruk forslag til husarbeid')));
 }

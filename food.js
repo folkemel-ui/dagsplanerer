@@ -219,8 +219,7 @@ function shoppingSection() {
     shoppingNote(),
     any ? groups.map(([title, list]) => [h('h3', { class: 'aisle' }, title), h('ul', { class: 'cap-notes' }, list.map(r => r.el))])
       : h('div', { class: 'empty' }, picture('handleliste'), h('p', {}, 'Listen er tom. Varene til rettene i ukemenyen kommer hit av seg selv.')),
-    h('form', { class: 'todo-new', onsubmit: ev => {
-      ev.preventDefault();
+    addForm({ class: 'todo-new' }, () => {
       const text = input.value.trim();
       if (text) {
         // Rydd bort det som ble kjøpt tidligere dager
@@ -230,7 +229,7 @@ function shoppingSection() {
         render();
       }
       $('#lists [data-focus="shopping-new"]').focus();
-    } }, input, h('button', { type: 'submit' }, 'Legg til')),
+    }, input),
     pantryList(today),
     any && h('div', { class: 'actions' },
       h('button', { type: 'button', 'data-focus': 'placing', 'aria-pressed': String(placing), onclick: () => { placing = !placing; render(); } }, placing ? 'Ferdig' : 'Endre varer'),
@@ -238,10 +237,9 @@ function shoppingSection() {
 }
 
 /** Det som holdes utenfor handlelisten, med en knapp for når det er tomt. */
-let pantryOpen = false;
 function pantryList(today) {
   const home = state.food.pantry.filter(p => !p.out), needed = menuItems();
-  return home.length > 0 && h('details', { open: pantryOpen, ontoggle: ev => { pantryOpen = ev.target.open; } },
+  return home.length > 0 && h('details', { ...keepOpen('pantry') },
     h('summary', { 'data-focus': 'pantry' }, `Har hjemme (${home.length})`),
     h('ul', {}, home.map(p => { const use = needed.find(x => x.key === p.text.toLowerCase() && !x.done); return h('li', { class: 'stock' },
       h('span', {}, p.text, use && h('small', {}, `Trengs til ${useNote(use.left, today)}`)),
@@ -293,13 +291,12 @@ function habitSection(iso) {
 }
 
 /* ---------- Innstillinger ---------- */
-let openDish = '';
 function foodSettings() {
-  const redraw = () => { save(); renderSettings(); };
+  const redraw = redrawSettings;
   const input = h('input', { type: 'text', maxlength: '80', placeholder: 'Ny rett', 'aria-label': 'Ny rett', autocomplete: 'off', enterkeyhint: 'done' });
   return h('div', { class: 'group', id: 'food-settings' },
     h('p', { class: 'setting hint' }, 'Rettene kan velges i ukemenyen på Lister-fanen, og varene havner på handlelisten. Med tid på rettene foreslår appen raske retter på vaktdager.'),
-    state.food.dishes.map(d => h('details', { class: 'setting dish', open: d.id === openDish, ontoggle: ev => { if (ev.target.open) openDish = d.id; else if (openDish === d.id) openDish = ''; } },
+    state.food.dishes.map(d => h('details', { class: 'setting dish', ...keepOneOpen('dish', d.id) },
       h('summary', {}, h('span', {}, d.name), h('small', {}, [d.meal !== 'dinner' && DISH_MEALS[d.meal], d.minutes > 0 && remaining(d.minutes), d.items.length === 1 ? '1 vare' : `${d.items.length} varer`].filter(Boolean).join(', '))),
       h('label', { class: 'field' }, 'Navn', h('input', { type: 'text', maxlength: '80', value: d.name, autocomplete: 'off',
         onchange: ev => { if (ev.target.value.trim()) { d.name = ev.target.value.trim(); redraw(); } else ev.target.value = d.name; } })),
@@ -318,33 +315,31 @@ function foodSettings() {
         d.link = ev.target.value = link; save();
       } })),
       h('button', { type: 'button', class: 'danger', onclick: () => change('Retten er fjernet', () => { state.food.dishes = state.food.dishes.filter(x => x.id !== d.id); }) }, 'Fjern retten'))),
-    h('form', { class: 'setting todo-new', onsubmit: ev => {
-      ev.preventDefault();
+    addForm({ class: 'setting todo-new' }, () => {
       const name = input.value.trim();
       if (!name) return input.focus();
       const [dish] = cleanFood({ dishes: [{ name }] }).dishes;
       state.food.dishes.push(dish);
-      openDish = dish.id;
+      opened.dish = dish.id;
       redraw();
       $('#food-settings details[open] textarea').focus();
-    } }, input, h('button', { type: 'submit' }, 'Legg til')),
+    }, input),
     !dinners().length && h('div', { class: 'setting' },
       h('button', { type: 'button', onclick: () => { state.food.dishes = state.food.dishes.concat(cleanFood({ dishes: SUGGESTED_DISHES }).dishes); redraw(); } }, 'Bruk forslag til retter')));
 }
 const SUGGESTED_PANTRY = ['Salt', 'Pepper', 'Olje', 'Olivenolje', 'Hvetemel', 'Sukker'];
 function pantrySettings() {
-  const { pantry } = state.food, redraw = () => { save(); renderSettings(); };
+  const { pantry } = state.food, redraw = redrawSettings;
   const add = texts => { for (const text of texts) if (!pantryItem(text.toLowerCase())) pantry.push({ id: newId(), text, out: false, got: '' }); redraw(); };
   const input = h('input', { type: 'text', maxlength: '80', placeholder: 'For eksempel salt', 'aria-label': 'Ny vare du har hjemme', autocomplete: 'off', enterkeyhint: 'done' });
   return h('div', { class: 'group', id: 'pantry-settings' },
     h('p', { class: 'setting hint' }, 'Disse kommer ikke på handlelisten før du trykker «Tomt» under Handle. Skriv varen likt som i rettene.'),
     pantry.map(p => h('div', { class: 'setting step' }, h('span', {}, p.text),
-      h('button', { type: 'button', class: 'danger', 'aria-label': `Fjern ${p.text}`, title: 'Fjern', onclick: () => change('Varen er fjernet', () => { state.food.pantry = state.food.pantry.filter(x => x.id !== p.id); }) }, '×'))),
-    h('form', { class: 'setting todo-new', onsubmit: ev => {
-      ev.preventDefault();
+      removeButton(p.text, () => change('Varen er fjernet', () => { state.food.pantry = state.food.pantry.filter(x => x.id !== p.id); })))),
+    addForm({ class: 'setting todo-new' }, () => {
       if (input.value.trim()) add([input.value.trim()]);
       $('#pantry-settings form input').focus();
-    } }, input, h('button', { type: 'submit' }, 'Legg til')),
+    }, input),
     !pantry.length && h('div', { class: 'setting' }, h('button', { type: 'button', onclick: () => add(SUGGESTED_PANTRY) }, 'Bruk vanlige basisvarer')));
 }
 function aisleSettings() {
@@ -356,7 +351,7 @@ function aisleSettings() {
         onclick: () => { order.splice(i - 1, 0, ...order.splice(i, 1)); save(); renderSettings(); $(`[data-aisle="${k}"]`).focus({ preventScroll: true }); } }, '↑'))));
 }
 function habitSettings() {
-  const { habits } = state.settings, redraw = () => { save(); renderSettings(); };
+  const { habits } = state.settings, redraw = redrawSettings;
   const goal = (value, props) => h('select', { class: 'goal', 'aria-label': 'Mål', ...props },
     [1, 2, 3, 4, 5, 6, 7].map(n => h('option', { value: n, selected: n === value }, n === 7 ? 'Hver dag' : `${n} i uka`)));
   const input = h('input', { type: 'text', maxlength: '80', placeholder: 'For eksempel trening', 'aria-label': 'Ny vane', autocomplete: 'off', enterkeyhint: 'done' });
@@ -365,12 +360,10 @@ function habitSettings() {
     h('p', { class: 'setting hint' }, 'Vises på Lister-fanen med avkryssing og oversikt over uka.'),
     habits.map(x => h('div', { class: 'setting step' }, h('span', {}, x.text),
       goal(x.goal, { 'aria-label': `Mål for ${x.text}`, onchange: ev => { x.goal = Number(ev.target.value); save(); } }),
-      h('button', { type: 'button', class: 'danger', 'aria-label': `Fjern ${x.text}`, title: 'Fjern',
-        onclick: () => change('Vanen er fjernet', () => { state.settings.habits = state.settings.habits.filter(y => y.id !== x.id); }) }, '×'))),
-    h('form', { class: 'setting todo-new', onsubmit: ev => {
-      ev.preventDefault();
+      removeButton(x.text, () => change('Vanen er fjernet', () => { state.settings.habits = state.settings.habits.filter(y => y.id !== x.id); })))),
+    addForm({ class: 'setting todo-new' }, () => {
       const text = input.value.trim();
       if (text) { habits.push({ id: newId(), text, goal: Number(target.value) }); redraw(); }
       $('#habit-settings form input').focus();
-    } }, input, target, h('button', { type: 'submit' }, 'Legg til')));
+    }, input, target));
 }

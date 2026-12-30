@@ -5,7 +5,7 @@ const cleanRoutes = list => (Array.isArray(list) ? list : []).map(r => ({ from: 
   id: idOf(r ?? {}), name: typeof r?.name === 'string' ? r.name.trim().slice(0, 60) : '' })).filter(r => r.from && r.to);
 const routeName = r => r.name || `Reise til ${r.to.name.split(',')[0]}`;
 
-const planner = document.querySelector('#planner');
+const planner = $('#planner');
 let trip = null, tripSearch = 0; // det som er fylt ut, og hvilket søk som er det siste
 function openPlanner(date = todayISO(), name = '') {
   const { home, walkHome } = state.settings.travel, today = todayISO();
@@ -95,7 +95,7 @@ function drawPlanner() {
     h('h2', { id: 'planner-title' }, 'Planlegg reise'),
     state.routes.length > 0 && !t.to && h('div', {}, h('h3', {}, 'Lagrede reiser'), h('ul', { class: 'routes' }, state.routes.map(r => h('li', {},
       h('button', { type: 'button', onclick: () => tripChanged({ from: r.from, to: r.to, walk: r.walk, name: r.name }) }, routeName(r), h('small', {}, `${r.from.name} til ${r.to.name}`)),
-      h('button', { type: 'button', class: 'danger', 'aria-label': `Glem ${routeName(r)}`, title: 'Glem', onclick: () => { state.routes = state.routes.filter(y => y.id !== r.id); save(); drawPlanner(); } }, '×'))))),
+      removeButton(routeName(r), () => { state.routes = state.routes.filter(y => y.id !== r.id); save(); drawPlanner(); }, 'Glem'))))),
     h('div', { class: 'trip-ends' }, side('from', 'Fra'), side('to', 'Til'),
       (t.from || t.to) && h('button', { type: 'button', onclick: () => tripChanged({ from: t.to, to: t.from, name: '', walk: t.to && t.to.id === state.settings.travel.home?.id ? state.settings.travel.walkHome : 10 }) }, 'Bytt retning')),
     h('div', { class: 'view-switch', role: 'group', 'aria-label': 'Tidspunkt' }, choose(false, 'Dra etter'), choose(true, 'Framme før')),

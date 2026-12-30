@@ -45,9 +45,8 @@ function birthdayAlerts(iso) {
     ...state.birthdays.filter(p => p.gift && birthdayIn(p, due.slice(0, 4)) === due && p.ready !== due).map(p => `Finn gave: ${birthdayTitle(p, due)} ${fmt(due, { day: 'numeric', month: 'long' })}`)];
 }
 
-let openPerson = '';
 function openBirthday(id) {
-  openPerson = id;
+  opened.person = id;
   openSettings('birthdays');
   $(`[data-person="${id}"]`)?.scrollIntoView({ block: 'nearest' });
 }
@@ -66,18 +65,16 @@ function birthdayFields(p, label, onchange) {
   return { els: [day, month, year], read };
 }
 function birthdayCard(p) {
-  const next = nextBirthday(p), left = daysTo(next), redraw = () => { save(); renderSettings(); };
+  const next = nextBirthday(p), left = daysTo(next), redraw = redrawSettings;
   const idea = h('input', { type: 'text', maxlength: '120', placeholder: 'Ny gaveide', 'aria-label': `Ny gaveide til ${p.name}`, autocomplete: 'off', enterkeyhint: 'done' });
   const fields = birthdayFields(p, ` for ${p.name}`, () => { const v = fields.read(); if (v) Object.assign(p, v); redraw(); });
-  return h('details', { class: 'person', 'data-person': p.id, open: openPerson === p.id, ontoggle: ev => { if (ev.target.open) openPerson = p.id; else if (openPerson === p.id) openPerson = ''; } },
+  return h('details', { class: 'person', 'data-person': p.id, ...keepOneOpen('person', p.id) },
     h('summary', { class: 'setting' }, h('span', {}, p.name, h('small', {}, `${fmt(next, { day: 'numeric', month: 'long' })}, ${p.year && next.slice(0, 4) > p.year ? `fyller ${next.slice(0, 4) - p.year} år ` : ''}${inDays(left)}${p.ideas.length ? `. ${count(p.ideas.length, 'gaveide', 'gaveideer')}` : ''}`)), h('span', { class: 'until', 'aria-hidden': 'true' }, '›')),
-    p.ideas.map((text, i) => h('div', { class: 'setting step' }, h('span', {}, text), h('button', { type: 'button', class: 'danger', 'aria-label': `Fjern ${text}`, title: 'Fjern',
-      onclick: () => change('Gaveideen er fjernet', () => { state.birthdays.find(x => x.id === p.id).ideas.splice(i, 1); }) }, '×'))),
-    h('form', { class: 'setting todo-new', onsubmit: ev => {
-      ev.preventDefault();
+    p.ideas.map((text, i) => h('div', { class: 'setting step' }, h('span', {}, text), removeButton(text, () => change('Gaveideen er fjernet', () => { state.birthdays.find(x => x.id === p.id).ideas.splice(i, 1); })))),
+    addForm({ class: 'setting todo-new' }, () => {
       if (idea.value.trim()) { p.ideas.push(idea.value.trim()); redraw(); }
       $(`[data-person="${p.id}"] form input`).focus();
-    } }, idea, h('button', { type: 'submit' }, 'Legg til')),
+    }, idea),
     routineToggle(p, 'gift', 'Minn meg om gave', 'To uker før, til gaven er ordnet'),
     p.gift && left <= GIFT_DAYS && h('label', { class: 'setting' }, h('span', {}, 'Gaven er ordnet'),
       h('input', { type: 'checkbox', checked: p.ready === next, onchange: ev => { p.ready = ev.target.checked ? next : ''; p.later = ''; redraw(); } })),
@@ -90,17 +87,16 @@ function birthdaySettings() {
   const people = [...state.birthdays].sort((a, b) => nextBirthday(a).localeCompare(nextBirthday(b)) || a.name.localeCompare(b.name, 'nb'));
   return [
     h('div', { class: 'group', id: 'birthday-settings' },
-      h('form', { class: 'setting todo-new chore-new', onsubmit: ev => {
-        ev.preventDefault();
+      addForm({ class: 'setting todo-new chore-new' }, () => {
         if (!name.value.trim()) return name.focus();
         const v = fields.read();
         if (!v) return;
         const [p] = cleanBirthdays([{ name: name.value, ...v }]);
         state.birthdays.push(p);
-        openPerson = p.id;
+        opened.person = p.id;
         save(); renderSettings();
         toast(`${p.name} er lagt til.`);
-      } }, name, fields.els, h('button', { type: 'submit' }, 'Legg til')),
+      }, name, fields.els),
       h('p', { class: 'setting hint' }, 'Året er valgfritt. Bursdagen vises i kalenderen hvert år, og du får beskjed på I dag to uker før, så du rekker å ordne gave.')),
     people.length > 0 && h('div', { class: 'group' }, people.map(birthdayCard)),
   ];

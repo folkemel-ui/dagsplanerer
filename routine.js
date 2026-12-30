@@ -229,7 +229,7 @@ function minuteInput(value, label, onset, max = 240) {
 }
 /** Rediger én liste med steg. «key» er navnet på listen i state.settings.routine. */
 function stepEditor(key) {
-  const list = state.settings.routine[key], redraw = () => { save(); renderSettings(); };
+  const list = state.settings.routine[key], redraw = redrawSettings;
   const text = h('input', { type: 'text', maxlength: '100', placeholder: 'Nytt steg', 'aria-label': 'Nytt steg', autocomplete: 'off' });
   const length = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', class: 'min', 'aria-label': 'Minutter', value: '10' });
   return [
@@ -237,28 +237,25 @@ function stepEditor(key) {
       minuteInput(s.minutes, `Minutter til ${s.text}`, n => { s.minutes = n; redraw(); }), h('span', { class: 'unit' }, 'min'),
       h('button', { type: 'button', 'aria-label': `Flytt ${s.text} opp`, title: 'Flytt opp', disabled: i === 0,
         onclick: () => { list.splice(i - 1, 0, ...list.splice(i, 1)); redraw(); } }, '↑'),
-      h('button', { type: 'button', class: 'danger', 'aria-label': `Fjern ${s.text}`, title: 'Fjern',
-        onclick: () => change('Steget er fjernet', () => { state.settings.routine[key] = state.settings.routine[key].filter(x => x.id !== s.id); }) }, '×'))),
-    h('form', { class: 'setting step', 'data-list': key, onsubmit: ev => {
-      ev.preventDefault();
+      removeButton(s.text, () => change('Steget er fjernet', () => { state.settings.routine[key] = state.settings.routine[key].filter(x => x.id !== s.id); })))),
+    addForm({ class: 'setting step', 'data-list': key }, () => {
       const n = Number(length.value.trim() || NaN);
       if (!text.value.trim()) return text.focus();
       if (!isMinutes(n)) { toast('Skriv inn hele minutter, fra 0 til 240.'); return length.focus(); }
       list.push({ id: newId(), text: text.value.trim(), minutes: n });
       redraw();
       $(`#settings form[data-list="${key}"] input`).focus();
-    } }, text, length, h('span', { class: 'unit' }, 'min'), h('button', { type: 'submit' }, 'Legg til')),
+    }, text, length, h('span', { class: 'unit' }, 'min')),
   ];
 }
-let openMeal = '';
 function mealEditor() {
-  const r = state.settings.routine, redraw = () => { save(); renderSettings(); };
+  const r = state.settings.routine, redraw = redrawSettings;
   const pick = (x, key, options, label) => h('label', { class: 'field' }, label, h('select', { onchange: ev => { x[key] = ev.target.value; redraw(); } },
     Object.entries(options).map(([v, t]) => h('option', { value: v, selected: v === x[key] }, t))));
   const when = x => ({ clock: `kl. ${x.time}`, leave: `${remaining(x.minutes) || '0 min'} før du går`, shift: `${remaining(x.minutes) || '0 min'} ut i vakten`, home: `${remaining(x.minutes) || '0 min'} etter at du er hjemme` })[x.anchor];
   return h('div', { class: 'group', id: 'meal-settings' },
     h('p', { class: 'setting hint' }, 'Vises i tidslinjen på dagene de gjelder, når dagsrytmen er på. Frokost kan ligge i morgenrutinen.'),
-    r.meals.map(x => h('details', { class: 'setting dish', open: x.id === openMeal, ontoggle: ev => { if (ev.target.open) openMeal = x.id; else if (openMeal === x.id) openMeal = ''; } },
+    r.meals.map(x => h('details', { class: 'setting dish', ...keepOneOpen('meal', x.id) },
       h('summary', {}, h('span', {}, x.text), h('small', {}, `${x.days === 'all' ? 'Alle dager' : DAY_TYPES[x.days]}, ${when(x)}`)),
       h('label', { class: 'field' }, 'Navn', h('input', { type: 'text', maxlength: '60', value: x.text, autocomplete: 'off',
         onchange: ev => { if (ev.target.value.trim()) { x.text = ev.target.value.trim(); redraw(); } else ev.target.value = x.text; } })),
@@ -270,7 +267,7 @@ function mealEditor() {
       h('button', { type: 'button', class: 'danger',
         onclick: () => change('Måltidet er fjernet', () => { state.settings.routine.meals = state.settings.routine.meals.filter(y => y.id !== x.id); }) }, 'Fjern måltidet'))),
     h('div', { class: 'setting' },
-      h('button', { type: 'button', onclick: () => { const [meal] = cleanMeals([{ text: 'Måltid' }]); r.meals.push(meal); openMeal = meal.id; redraw(); } }, 'Nytt måltid'),
+      h('button', { type: 'button', onclick: () => { const [meal] = cleanMeals([{ text: 'Måltid' }]); r.meals.push(meal); opened.meal = meal.id; redraw(); } }, 'Nytt måltid'),
       !r.meals.length && h('button', { type: 'button', onclick: () => { r.meals = cleanMeals(SUGGESTED_MEALS); redraw(); } }, 'Bruk forslag til måltider')));
 }
 const routineTime = (r, key, label, hint) => h('label', { class: 'setting' }, h('span', {}, label, h('small', {}, hint)),

@@ -3,11 +3,8 @@
    Bare holdeplassene og tidspunktet sendes. Gangtid og vakter blir på enheten. */
 const TRAVEL_KEY = 'dagsplanerer.reise';
 const ENTUR = { 'ET-Client-Name': 'privat-dagsplanerer' };
-const MIN = 60000;
 const VEHICLES = { tram: 'Bane', bus: 'Buss', coach: 'Buss', rail: 'Tog', metro: 'T-bane', water: 'Båt', air: 'Fly' };
 
-const at = (iso, time) => { const d = parse(iso); d.setHours(0, toMin(time), 0, 0); return d.getTime(); };
-const clock = ms => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 
 const cleanStop = s => (s && /^NSR:StopPlace:\d+$/.test(s.id) && typeof s.name === 'string' ? { id: s.id, name: s.name } : null);
 function cleanTravel(t) {
@@ -134,7 +131,6 @@ function plannedTrip(j, quiet) {
 }
 
 /* ---------- Visning ---------- */
-let travelOpen = false;
 function legText(l) {
   if (!l.name) return `Gå til ${l.to}, ${remaining(Math.max(1, Math.round((l.arr - l.dep) / MIN)))}`;
   return `${l.name}${l.sign ? ` mot ${l.sign}` : ''} ${clock(l.dep)} fra ${l.from}${l.quay ? ` (plattform ${l.quay})` : ''}, framme ${l.to} ${clock(l.arr)}`;
@@ -176,7 +172,7 @@ function travelBody(j, brief) {
     late && h('p', { class: 'warn' }, `${late.name} er ${late.late} min forsinket. Tidene over er oppdatert.`),
     !brief && weatherSection(j, leave),
     stale,
-    (!soon || others.length > 0) && h('details', { open: travelOpen, ontoggle: ev => { travelOpen = ev.target.open; } },
+    (!soon || others.length > 0) && h('details', { ...keepOpen('travel') },
       h('summary', { 'data-focus': 'travel-more' }, soon ? 'Andre avganger' : 'Vis reisen'),
       !soon && legs,
       others.length > 0 && [!soon && h('p', { class: 'muted' }, 'Andre avganger'), h('ul', {}, others.map(t => h('li', {},
