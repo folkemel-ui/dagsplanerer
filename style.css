@@ -79,11 +79,30 @@ main { max-width: 1120px; margin: 0 auto; padding: calc(24px + env(safe-area-ins
 .empty { padding: 28px 20px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); }
 .empty button { margin-top: 14px; color: var(--ink); }
 
-.next-shift { width: 100%; min-height: 64px; margin-bottom: 20px; padding: 10px 16px; display: flex; align-items: center; gap: 12px; text-align: left; }
-.next-shift .swatch { margin: 0; align-self: stretch; width: 5px; height: auto; }
-.next-shift small { display: block; font-size: .875rem; color: var(--muted); }
-.next-shift strong { display: block; font-weight: 600; font-variant-numeric: tabular-nums; }
-.next-shift .until { margin-left: auto; flex: none; color: var(--muted); font-size: .9375rem; }
+/* Lenker til en dag, en liste eller en side */
+.card-link, .link-list button { width: 100%; height: auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; border: 0; background: none; }
+.card-link { min-height: 44px; padding: 0; }
+.card-link small, .link-list small { display: block; font-size: .875rem; color: var(--muted); }
+.card-link strong { display: block; font-variant-numeric: tabular-nums; }
+.card-link:hover strong, .link-list button:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.until { flex: none; color: var(--muted); font-size: .9375rem; }
+.link-list { list-style: none; margin: 28px 0 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.link-list li + li { border-top: 1px solid var(--line); }
+.link-list button { min-height: 60px; padding: 10px 16px; }
+.link-list button > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.link-list strong { font-weight: 600; }
+#settings .link-list { margin: 0; }
+.back { margin: -8px 0 8px -12px; padding: 0 12px; border-color: transparent; background: none; }
+.over summary { min-height: 44px; display: flex; align-items: center; padding: 0 17px; color: var(--muted); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.list-hint { margin-bottom: 14px; }
+
+/* Lister */
+#lists { max-width: 640px; margin: 0 auto; }
+#lists h1 { font-size: 1.5rem; margin-bottom: 16px; }
+#lists .todos { margin-top: 24px; }
+#lists .view-switch button { padding: 0 4px; font-size: .9375rem; }
+#lists .view-switch button + button { margin-left: -1px; }
+.habit-overview { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* Dagsrytme */
 .rhythm { display: grid; grid-template-columns: 5.25rem 1fr; gap: 12px; padding: 4px 17px; }
@@ -111,13 +130,13 @@ main { max-width: 1120px; margin: 0 auto; padding: calc(24px + env(safe-area-ins
 .setting.step > button { flex: none; padding: 0 14px; }
 
 .rhythm.free .time, .rhythm.free .what { color: var(--muted); font-weight: 400; }
-.short-night { margin: -8px 0 20px; padding: 12px 16px; border: 1px solid var(--line); border-left: 5px solid var(--red); border-radius: 8px; background: var(--surface); }
+.short-night { margin: 0 0 20px; padding: 12px 16px; border: 1px solid var(--line); border-left: 5px solid var(--red); border-radius: 8px; background: var(--surface); }
 .setting > input.min { width: 72px; }
-.rules .rule input.min { flex: none; width: 88px; }
 
 /* Reise */
-.travel { margin: -8px 0 20px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
-.travel > small { font-size: .875rem; }
+.travel > div + div { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.travel { margin: 0 0 20px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.travel > div > small { font-size: .875rem; }
 .travel-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; }
 .travel-head strong { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
 .travel ol, .travel ul { list-style: none; margin: 4px 0; padding: 0; }
@@ -157,18 +176,14 @@ main { max-width: 1120px; margin: 0 auto; padding: calc(24px + env(safe-area-ins
 .todo-new button { flex: none; }
 
 /* I morgen */
-.tomorrow { margin: -8px 0 20px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
-.tomorrow h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; margin-bottom: 8px; }
-.tomorrow h2 small { font-size: .9375rem; font-weight: 400; color: var(--muted); }
-.tomorrow ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.tomorrow li, .week-event { display: flex; gap: 10px; min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.tomorrow li > :last-child, .week-event > :last-child { min-width: 0; }
+.tomorrow ul { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 4px; }
+.tomorrow > ul > li, .week-event { display: flex; gap: 10px; min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.tomorrow > ul > li > :last-child, .week-event > :last-child { min-width: 0; }
 .tomorrow dl { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line); display: grid; gap: 6px; }
 .tomorrow dl > div { display: grid; grid-template-columns: 5.25rem 1fr; gap: 12px; }
 .tomorrow dt { color: var(--muted); }
 .tomorrow dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .tomorrow dd small { display: block; font-size: .8125rem; }
-.tomorrow > button { margin-top: 12px; }
 
 /* Flytt gjøremål */
 .todos li:has(> .move) { flex-wrap: wrap; }
@@ -177,9 +192,6 @@ main { max-width: 1120px; margin: 0 auto; padding: calc(24px + env(safe-area-ins
 .move .pair { flex: 1 1 230px; }
 
 /* Mat og vaner */
-.food details + details { border-top: 1px solid var(--line); }
-.food details > button { margin-bottom: 12px; }
-.tonight { margin-bottom: 4px; }
 .todos .menu-day { gap: 10px; padding: 8px 4px 8px 16px; }
 .menu-day .cap { flex: none; width: 4.75rem; }
 .menu-day .cap::first-letter { text-transform: uppercase; }

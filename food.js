@@ -59,57 +59,58 @@ function setBought(item, on) {
   for (const { iso } of item.uses) bought[iso] = (bought[iso] ?? []).filter(k => k !== item.key).concat(on ? item.key : []);
 }
 
-/* ---------- Visning på I dag ---------- */
-const foodOpen = { menu: false, shopping: false };
+/* ---------- Visning på Lister ---------- */
 let shoppingDraft = '', dishPickedAt = 0;
 /** Sant mens en nedtrekksliste trolig er åpen, så siden ikke tegnes på nytt under den. */
 const pickingDish = el => el?.tagName === 'SELECT' && Date.now() - dishPickedAt < 60000;
+const emptyList = (text, button, page) => h('div', { class: 'empty' }, h('p', {}, text), h('button', { type: 'button', onclick: () => openSettings(page) }, button));
 
-const foldout = (key, title, ...content) => h('details', { open: foodOpen[key], ontoggle: ev => { foodOpen[key] = ev.target.open; } },
-  h('summary', { 'data-focus': `food-${key}` }, title), content);
-
-function foodSection() {
-  const { dishes, menu, extra } = state.food, today = todayISO();
-  if (!dishes.length && !extra.some(x => !x.done)) return null;
-  const tonight = dishOn(today), days = menuDays(today), empty = days.filter(iso => !dishOn(iso));
-  const items = shoppingItems(), own = extra.filter(x => !x.done || x.done === today);
-  const left = items.filter(x => !x.done).length + own.filter(x => !x.done).length;
-  const input = h('input', { type: 'text', maxlength: '100', placeholder: 'Noe annet du trenger', 'aria-label': 'Ny vare', autocomplete: 'off', enterkeyhint: 'done',
-    value: shoppingDraft, 'data-focus': 'shopping-new', oninput: ev => { shoppingDraft = ev.target.value; } });
+function menuSection() {
+  const { dishes, menu } = state.food, today = todayISO(), days = menuDays(today), empty = days.filter(iso => !dishOn(iso));
+  if (!dishes.length) return h('section', { class: 'todos' }, h('h2', {}, 'Ukemeny'), emptyList('Legg inn retter du liker, så kan du velge middag for hver dag eller få forslag.', 'Legg inn retter', 'food'));
   return h('section', { class: 'todos food' },
-    h('h2', {}, 'Mat'),
-    dishes.length > 0 && h('p', { class: 'tonight' }, tonight ? ['Middag i dag: ', h('strong', {}, tonight.name)] : 'Ingen middag er valgt i dag.'),
-    dishes.length > 0 && foldout('menu', 'Ukemeny',
-      h('ul', {}, days.map(iso => h('li', { class: 'menu-day' },
-        h('span', { class: 'cap' }, dayName(iso, today)),
-        h('select', { 'aria-label': `Middag ${dayName(iso, today)}`, 'data-focus': `menu-${iso}`, onpointerdown: () => { dishPickedAt = Date.now(); },
-          onchange: ev => { dishPickedAt = 0; if (ev.target.value) menu[iso] = ev.target.value; else delete menu[iso]; save(); render(); } },
-          h('option', { value: '' }, 'Ikke valgt'), dishes.map(d => h('option', { value: d.id, selected: d.id === dishOn(iso)?.id }, d.name))),
-        h('button', { type: 'button', 'aria-label': `Foreslå middag ${dayName(iso, today)}`, title: 'Foreslå', 'data-focus': `suggest-${iso}`,
-          onclick: () => suggestFor([iso]) }, '↻')))),
-      empty.length > 0 && h('button', { type: 'button', 'data-focus': 'suggest-all', onclick: () => suggestFor(empty) }, 'Foreslå resten av uka')),
-    foldout('shopping', `Handleliste (${left ? `${left} igjen` : items.length + own.length ? 'alt er kjøpt' : 'tom'})`,
-      items.length + own.length > 0 && h('ul', { class: 'cap-notes' },
-        items.map(x => checkRow({ text: x.text, note: x.uses.map(u => `${u.dish} ${dayName(u.iso, today)}`).join(', '), checked: x.done,
-          focus: `buy-${encodeURIComponent(x.key)}`, toggle: on => setBought(x, on) })),
-        own.map(x => checkRow({ text: x.text, checked: !!x.done, focus: `extra-${x.id}`, toggle: on => { x.done = on ? todayISO() : ''; },
-          remove: () => change('Varen er slettet', () => { state.food.extra = state.food.extra.filter(y => y.id !== x.id); }) }))),
-      h('form', { class: 'todo-new', onsubmit: ev => {
-        ev.preventDefault();
-        const text = input.value.trim();
-        if (text) {
-          // Rydd bort det som ble kjøpt tidligere dager
-          state.food.extra = state.food.extra.filter(x => !x.done || x.done === todayISO()).concat({ id: newId(), text, done: '' });
-          if (!save()) return;
-          shoppingDraft = '';
-          render();
-        }
-        $('#today [data-focus="shopping-new"]').focus();
-      } }, input, h('button', { type: 'submit' }, 'Legg til'))));
+    h('h2', {}, 'Ukemeny'),
+    h('ul', {}, days.map(iso => h('li', { class: 'menu-day' },
+      h('span', { class: 'cap' }, dayName(iso, today)),
+      h('select', { 'aria-label': `Middag ${dayName(iso, today)}`, 'data-focus': `menu-${iso}`, onpointerdown: () => { dishPickedAt = Date.now(); },
+        onchange: ev => { dishPickedAt = 0; if (ev.target.value) menu[iso] = ev.target.value; else delete menu[iso]; save(); render(); } },
+        h('option', { value: '' }, 'Ikke valgt'), dishes.map(d => h('option', { value: d.id, selected: d.id === dishOn(iso)?.id }, d.name))),
+      h('button', { type: 'button', 'aria-label': `Foreslå middag ${dayName(iso, today)}`, title: 'Foreslå', 'data-focus': `suggest-${iso}`,
+        onclick: () => suggestFor([iso]) }, '↻')))),
+    h('div', { class: 'actions' },
+      empty.length > 0 && h('button', { type: 'button', 'data-focus': 'suggest-all', onclick: () => suggestFor(empty) }, empty.length === 7 ? 'Foreslå hele uka' : 'Foreslå resten av uka'),
+      h('button', { type: 'button', onclick: () => openSettings('food') }, 'Endre retter')));
+}
+
+function shoppingSection() {
+  const { extra } = state.food, today = todayISO(), items = shoppingItems(), own = extra.filter(x => !x.done || x.done === today);
+  const left = items.filter(x => !x.done).length + own.filter(x => !x.done).length, any = items.length + own.length > 0;
+  const input = h('input', { type: 'text', maxlength: '100', placeholder: 'Ny vare', 'aria-label': 'Ny vare', autocomplete: 'off', enterkeyhint: 'done',
+    value: shoppingDraft, 'data-focus': 'shopping-new', oninput: ev => { shoppingDraft = ev.target.value; } });
+  return h('section', { class: 'todos' },
+    h('h2', {}, 'Handleliste', any && h('small', {}, left ? `${left} igjen` : 'Alt er kjøpt')),
+    any ? h('ul', { class: 'cap-notes' },
+      items.map(x => checkRow({ text: x.text, note: x.uses.map(u => `${u.dish} ${dayName(u.iso, today)}`).join(', '), checked: x.done,
+        focus: `buy-${encodeURIComponent(x.key)}`, toggle: on => setBought(x, on) })),
+      own.map(x => checkRow({ text: x.text, checked: !!x.done, focus: `extra-${x.id}`, toggle: on => { x.done = on ? todayISO() : ''; },
+        remove: () => change('Varen er slettet', () => { state.food.extra = state.food.extra.filter(y => y.id !== x.id); }) })))
+      : h('p', { class: 'muted list-hint' }, 'Listen er tom. Varene til rettene i ukemenyen kommer hit av seg selv.'),
+    h('form', { class: 'todo-new', onsubmit: ev => {
+      ev.preventDefault();
+      const text = input.value.trim();
+      if (text) {
+        // Rydd bort det som ble kjøpt tidligere dager
+        state.food.extra = state.food.extra.filter(x => !x.done || x.done === todayISO()).concat({ id: newId(), text, done: '' });
+        if (!save()) return;
+        shoppingDraft = '';
+        render();
+      }
+      $('#lists [data-focus="shopping-new"]').focus();
+    } }, input, h('button', { type: 'submit' }, 'Legg til')));
 }
 
 /* ---------- Vaner ---------- */
-let habitsOpen = false, habitsLastWeek = false;
+let habitsLastWeek = false;
 const habitDone = (id, iso) => !!state.habitLog[iso]?.includes(id);
 function setHabit(id, iso, on) {
   const ids = (state.habitLog[iso] ?? []).filter(x => x !== id).concat(on ? id : []);
@@ -120,14 +121,13 @@ const habitCount = (id, week) => week.filter(iso => habitDone(id, iso)).length;
 
 function habitSection(iso) {
   const { habits } = state.settings;
-  if (!habits.length) return null;
+  if (!habits.length) return h('section', { class: 'todos' }, h('h2', {}, 'Vaner'), emptyList('Legg inn noe du vil gjøre fast, så ser du hvordan det går fra uke til uke.', 'Legg inn vaner', 'habits'));
   const week = weekOf(iso), shown = habitsLastWeek ? weekOf(addDays(iso, -7)) : week;
   const status = x => { const n = habitCount(x.id, week); return `${n} av ${x.goal} denne uka${n >= x.goal ? ', målet er nådd' : ''}`; };
   return h('section', { class: 'todos' },
     h('h2', {}, 'Vaner'),
     h('ul', {}, habits.map(x => checkRow({ text: x.text, note: status(x), checked: habitDone(x.id, iso), focus: `habit-${x.id}`, toggle: on => setHabit(x.id, iso, on) }))),
-    h('details', { open: habitsOpen, ontoggle: ev => { habitsOpen = ev.target.open; } },
-      h('summary', { 'data-focus': 'habit-week' }, 'Oversikt over uka'),
+    h('div', { class: 'habit-overview' },
       h('table', { class: 'habit-week' },
         h('caption', {}, `Uke ${weekNumber(shown[0])}`),
         h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Vane'), shown.map(day => h('th', { scope: 'col', class: day === iso && 'today' },
@@ -136,7 +136,8 @@ function habitSection(iso) {
           shown.map(day => h('td', {}, h('label', {}, h('input', { type: 'checkbox', checked: habitDone(x.id, day), disabled: day > iso,
             'aria-label': `${x.text} ${fmt(day, { weekday: 'long', day: 'numeric', month: 'long' })}`, 'data-focus': `habit-${x.id}-${day}`,
             onchange: ev => { setHabit(x.id, day, ev.target.checked); save(); render(); } })))))))),
-      h('button', { type: 'button', 'data-focus': 'habit-shift', onclick: () => { habitsLastWeek = !habitsLastWeek; render(); } }, habitsLastWeek ? 'Vis denne uka' : 'Vis forrige uke')));
+      h('button', { type: 'button', 'data-focus': 'habit-shift', onclick: () => { habitsLastWeek = !habitsLastWeek; render(); } }, habitsLastWeek ? 'Vis denne uka' : 'Vis forrige uke'),
+      h('button', { type: 'button', onclick: () => openSettings('habits') }, 'Endre vaner')));
 }
 
 /* ---------- Innstillinger ---------- */
@@ -145,7 +146,7 @@ function foodSettings() {
   const redraw = () => { save(); renderSettings(); };
   const input = h('input', { type: 'text', maxlength: '80', placeholder: 'Ny rett', 'aria-label': 'Ny rett', autocomplete: 'off', enterkeyhint: 'done' });
   return h('div', { class: 'group', id: 'food-settings' },
-    h('p', { class: 'setting hint' }, 'Rettene kan velges i ukemenyen på I dag-fanen, og varene havner på handlelisten.'),
+    h('p', { class: 'setting hint' }, 'Rettene kan velges i ukemenyen på Lister-fanen, og varene havner på handlelisten.'),
     state.food.dishes.map(d => h('details', { class: 'setting dish', open: d.id === openDish, ontoggle: ev => { if (ev.target.open) openDish = d.id; else if (openDish === d.id) openDish = ''; } },
       h('summary', {}, h('span', {}, d.name), h('small', {}, d.items.length === 1 ? '1 vare' : `${d.items.length} varer`)),
       h('label', { class: 'field' }, 'Navn', h('input', { type: 'text', maxlength: '80', value: d.name, autocomplete: 'off',
@@ -173,7 +174,7 @@ function habitSettings() {
   const input = h('input', { type: 'text', maxlength: '80', placeholder: 'For eksempel trening', 'aria-label': 'Ny vane', autocomplete: 'off', enterkeyhint: 'done' });
   const target = goal(3);
   return h('div', { class: 'group', id: 'habit-settings' },
-    h('p', { class: 'setting hint' }, 'Vises på I dag-fanen med avkryssing og oversikt over uka.'),
+    h('p', { class: 'setting hint' }, 'Vises på Lister-fanen med avkryssing og oversikt over uka.'),
     habits.map(x => h('div', { class: 'setting step' }, h('span', {}, x.text),
       goal(x.goal, { 'aria-label': `Mål for ${x.text}`, onchange: ev => { x.goal = Number(ev.target.value); save(); } }),
       h('button', { type: 'button', class: 'danger', 'aria-label': `Fjern ${x.text}`, title: 'Fjern',

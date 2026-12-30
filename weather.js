@@ -51,10 +51,13 @@ function forecastAt(stop, time) {
   return hit && time < hit.time + hit.hours * 60 * MIN ? hit : null;
 }
 
+/** Vind nevnes bare når den merkes. */
+const weatherShort = w => `${Math.round(w.temp) || 0}°, ${weatherText(w.code)}${w.wind >= 8 ? ` og vind ${Math.round(w.wind)} m/s` : ''}`;
+
 /** Været når du går, og når du skal hjem hvis du er på vei til jobb. */
 function weatherSection(j, leave) {
-  const points = [{ label: 'Når du går', stop: j.from, time: leave }];
-  if (j.dir === 'work' && j.shiftEnd) points.push({ label: `Når du skal hjem ${clock(j.shiftEnd)}`, stop: j.to, time: j.shiftEnd });
+  const points = [{ label: 'når du går', stop: j.from, time: leave }];
+  if (j.dir === 'work' && j.shiftEnd) points.push({ label: `når du skal hjem ${clock(j.shiftEnd)}`, stop: j.to, time: j.shiftEnd });
   for (const p of points) refreshWeather(p.stop);
   const found = points.map(p => ({ ...p, w: forecastAt(p.stop, p.time) })).filter(p => p.w);
   if (!found.length) return points.some(p => weatherFailed[p.stop.id]) ? h('p', { class: 'muted weather' }, 'Får ikke hentet været nå.') : null;
@@ -65,7 +68,7 @@ function weatherSection(j, leave) {
   const oldest = Math.min(...found.map(p => weatherCache[p.stop.id].fetched));
   return h('div', { class: 'weather' },
     advice && h('strong', {}, advice),
-    found.map(p => h('p', {}, `${p.label}: ${Math.round(p.w.temp) || 0}°, ${weatherText(p.w.code)}, vind ${Math.round(p.w.wind)} m/s`)),
+    h('p', {}, found.map(p => `${weatherShort(p.w)} ${p.label}.`).join(' ')),
     h('small', { class: 'muted' }, [
       'Vær fra MET Norge',
       Date.now() - oldest > 6 * 60 * MIN && `hentet ${fmt(toISO(new Date(oldest)), { day: 'numeric', month: 'long' })} kl. ${clock(oldest)}`,

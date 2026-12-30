@@ -4,30 +4,76 @@ const TOMORROW_FROM = '18:00';
 const eventTime = e => (e.allDay ? 'Hele dagen' : `${e.start}${e.end ? `–${e.endsNext || e.end}` : ''}`);
 const approxClock = p => `${p.approx ? 'ca. ' : ''}${clock(p.time)}`;
 
-/* ---------- I morgen ---------- */
-function tomorrowCard(today = todayISO(), now = nowTime()) {
-  if (now < TOMORROW_FROM) return null;
-  const iso = addDays(today, 1), events = eventsOn(iso), todos = todosOn(iso, today).filter(t => !t.done), { travel, routine } = state.settings;
-  const shift = timedShifts(iso)[0], leave = shift && hasTravel() ? leaveFor(shift, iso) : null;
-  const morning = routine.on ? morningPlan(iso) : null;
-  const plan = [morning && `Stå opp ${approxClock({ time: morning.wake, approx: morning.leave?.approx && !!morning.reason })}`, leave && `gå ${approxClock(leave)}`].filter(Boolean).join(', ');
+/* ---------- Toppkortet på I dag ---------- */
+const openDay = iso => { select(iso); showTab('calendar'); };
+const cardLink = (focus, iso, small, title, aside) => h('button', { type: 'button', class: 'card-link', 'data-focus': focus, onclick: () => openDay(iso) },
+  h('span', {}, h('small', {}, small), h('strong', { class: 'cap' }, title)), aside && h('span', { class: 'until' }, aside));
 
-  // Været når du går, ellers midt på dagen
-  const time = leave?.time ?? at(iso, '12:00');
-  if (travel.home) refreshWeather(travel.home);
-  const w = travel.home && forecastAt(travel.home, time), dish = dishOn(iso);
+function shiftLink({ event: e, iso, days }) {
+  const day = days === 0 ? 'I dag' : days === 1 ? 'I morgen' : fmt(iso, days < 7 ? { weekday: 'long' } : { weekday: 'long', day: 'numeric', month: 'long' });
+  const until = days === 0 ? (e.allDay ? '' : `Om ${remaining(toMin(e.start) - toMin(nowTime()))}`) : days === 1 ? '' : `Om ${days} dager`;
+  return cardLink('next-shift', iso, 'Neste vakt', `${day}${e.allDay ? '' : ` ${eventTime(e)}`}`, until);
+}
+/** Morgendagen, med reisen når det er vakt og reisen er satt opp. */
+function tomorrowPart(iso, j) {
+  const events = eventsOn(iso), todos = todosOn(iso).filter(t => !t.done), { travel, routine } = state.settings;
+  const shift = timedShifts(iso)[0], leave = shift && hasTravel() ? leaveFor(shift, iso) : null, morning = routine.on ? morningPlan(iso) : null;
+  const up = morning && `Stå opp ${approxClock({ time: morning.wake, approx: morning.leave?.approx && !!morning.reason })}`;
+  if (!j && travel.home) refreshWeather(travel.home);
+  const w = !j && travel.home && forecastAt(travel.home, leave?.time ?? at(iso, '12:00')), dish = dishOn(iso);
   const row = (label, ...content) => h('div', {}, h('dt', {}, label), h('dd', {}, content));
-  return h('section', { class: 'tomorrow' },
-    h('h2', {}, 'I morgen', h('small', {}, fmt(iso, { weekday: 'long', day: 'numeric', month: 'long' }))),
+  return h('div', { class: 'tomorrow' },
+    cardLink('tomorrow-open', iso, 'I morgen', fmt(iso, { weekday: 'long', day: 'numeric', month: 'long' })),
     holiday(iso) && h('p', { class: 'red' }, holiday(iso)),
     events.length ? h('ul', {}, events.map(e => h('li', {}, h('span', { class: 'swatch', color: e.color }), h('span', {}, `${eventTime(e)} `, h('strong', {}, e.title)))))
       : h('p', {}, 'Ingen avtaler.'),
-    (plan || w || todos.length > 0 || dish) && h('dl', {},
-      plan && row('Morgen', plan.charAt(0).toUpperCase() + plan.slice(1)),
-      w && row('Vær', `${leave ? 'Når du går' : 'Midt på dagen'}: ${Math.round(w.temp) || 0}°, ${weatherText(w.code)}`, h('small', { class: 'muted' }, 'Fra MET Norge')),
+    j && travelBody(j),
+    (up || w || todos.length > 0 || dish) && h('dl', {},
+      up && row('Morgen', up),
+      w && row('Vær', `${weatherShort(w)} ${leave ? 'når du går' : 'midt på dagen'}`, h('small', { class: 'muted' }, 'Fra MET Norge')),
       todos.length > 0 && row('Gjøremål', todos.slice(0, 3).map(t => t.text).join(', '), todos.length > 3 && ` og ${todos.length - 3} til`),
-      dish && row('Middag', dish.name)),
-    h('button', { type: 'button', 'data-focus': 'tomorrow-open', onclick: () => { select(iso); showTab('calendar'); } }, 'Åpne dagen'));
+      dish && row('Middag', dish.name)));
+}
+/** Ett kort med reisen hjem, neste vakt og, om kvelden, morgendagen. */
+function topCard(today = todayISO(), now = nowTime()) {
+  const j = currentJourney(), next = nextShift(), evening = now >= TOMORROW_FROM;
+  const work = j?.dir === 'work' && next && !next.event.allDay && at(next.iso, next.event.start) === j.shift ? j : null;
+  const nextTomorrow = evening && next?.days === 1;
+  const nextPart = next && !nextTomorrow && h('div', {}, shiftLink(next), work && travelBody(work, next.days > 0));
+  const parts = [
+    j?.dir === 'home' && h('div', {}, h('small', { class: 'muted' }, 'Reis hjem'), travelBody(j)),
+    next?.days === 0 && nextPart,
+    evening && tomorrowPart(addDays(today, 1), nextTomorrow ? work : null),
+    next?.days !== 0 && nextPart,
+  ].filter(Boolean);
+  return parts.length > 0 && h('section', { class: 'travel', 'aria-label': 'Det neste' }, parts);
+}
+
+/* ---------- Listene, kort fortalt på I dag ---------- */
+function listSummary(iso) {
+  const todos = todosOn(iso).filter(t => !t.done), { habits } = state.settings, left = habits.filter(x => !habitDone(x.id, iso)), dish = dishOn(iso);
+  const names = list => list.slice(0, 3).join(', ') + (list.length > 3 ? ` og ${list.length - 3} til` : '');
+  const inTimeline = state.settings.routine.on && mealTimes(iso, morningPlan(iso), eveningPlan(iso)).some(m => /middag/i.test(m.text));
+  const row = (view, title, text, count) => h('li', {}, h('button', { type: 'button', 'data-focus': `list-${view}`, onclick: () => openList(view) },
+    h('span', {}, h('strong', {}, title), h('small', {}, text)), h('span', { class: 'until' }, count || '›')));
+  return h('ul', { class: 'link-list' },
+    row('todos', 'Gjøremål', todos.length ? names(todos.map(t => t.text)) : 'Ingenting igjen i dag', todos.length),
+    habits.length > 0 && row('habits', 'Vaner', left.length ? names(left.map(x => x.text)) : 'Alt er gjort i dag', left.length),
+    dish && !inTimeline && row('menu', 'Middag', dish.name));
+}
+
+/* ---------- Fane: Lister ---------- */
+const LIST_VIEWS = { todos: 'Gjøremål', shopping: 'Handle', menu: 'Ukemeny', habits: 'Vaner' };
+function openList(view) { state.settings.listView = view; save(); showTab('lists'); }
+function renderLists() {
+  const active = document.activeElement, focus = $('#lists').contains(active) && active.dataset.focus, iso = todayISO(), view = state.settings.listView;
+  const sections = { todos: () => todoSection(iso), shopping: shoppingSection, menu: menuSection, habits: () => habitSection(iso) };
+  $('#lists').replaceChildren(
+    h('h1', {}, 'Lister'),
+    h('div', { class: 'view-switch', role: 'group', 'aria-label': 'Liste' }, Object.entries(LIST_VIEWS).map(([v, text]) =>
+      h('button', { type: 'button', 'data-focus': `view-${v}`, 'aria-pressed': String(v === view), onclick: () => { state.settings.listView = v; save(); renderLists(); } }, text))),
+    sections[view]());
+  if (focus) $('#lists').querySelector(`[data-focus="${focus}"]`)?.focus({ preventScroll: true });
 }
 
 /* ---------- Ukesvisning ---------- */

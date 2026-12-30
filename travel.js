@@ -139,38 +139,41 @@ function legText(l) {
   if (!l.name) return `Gå til ${l.to}, ${remaining(Math.max(1, Math.round((l.arr - l.dep) / MIN)))}`;
   return `${l.name}${l.sign ? ` mot ${l.sign}` : ''} ${clock(l.dep)} fra ${l.from}${l.quay ? ` (plattform ${l.quay})` : ''}, framme ${l.to} ${clock(l.arr)}`;
 }
-function travelCard() {
-  const j = currentJourney();
-  if (!j) return null;
+/** Reisen til toppkortet. «brief» er for vakter lenger fram: bare når du må gå, resten bak et trykk. */
+function travelBody(j, brief) {
   refreshTravel(j);
-  const title = j.dir === 'work' ? 'Reis til jobb' : 'Reis hjem', key = journeyKey(j), entry = travelCache[key], failed = !!travelFailed[key];
-  const wrap = (...children) => h('section', { class: 'travel', 'aria-label': title }, h('small', { class: 'muted' }, title), ...children);
-  if (!entry) return wrap(h('p', {}, failed ? 'Får ikke kontakt med Entur. Prøver igjen om litt.' : 'Henter avganger …'));
+  const key = journeyKey(j), entry = travelCache[key], failed = !!travelFailed[key];
+  if (!entry) return h('p', { class: 'muted' }, failed ? 'Får ikke kontakt med Entur. Prøver igjen om litt.' : 'Henter avganger …');
 
-  const now = Date.now(), pick = pickTrip(j, entry.trips, now);
-  const stale = failed && h('p', { class: 'muted' }, `Uten kontakt med Entur. Tidene ble hentet ${toISO(new Date(entry.time)) === todayISO() ? '' : `${fmt(toISO(new Date(entry.time)), { day: 'numeric', month: 'long' })} `}kl. ${clock(entry.time)}.`);
-  if (!pick) return wrap(h('p', {}, 'Fant ingen avganger som passer.'), stale || '');
+  const now = Date.now(), pick = pickTrip(j, entry.trips, now), fetched = toISO(new Date(entry.time));
+  const stale = failed && h('p', { class: 'muted' }, `Uten kontakt med Entur. Tidene ble hentet ${fetched === todayISO() ? '' : `${fmt(fetched, { day: 'numeric', month: 'long' })} `}kl. ${clock(entry.time)}.`);
+  if (!pick) return [h('p', {}, 'Fant ingen avganger som passer.'), stale];
 
-  const { best, others, underway } = pick, leave = best.dep - j.before * MIN, arrive = best.arr + j.after * MIN;
-  const iso = toISO(new Date(leave)), day = iso === todayISO() ? '' : iso === addDays(todayISO(), 1) ? 'i morgen ' : `${fmt(iso, { weekday: 'long' })} `;
-  const wait = Math.floor((leave - now) / MIN), where = j.dir === 'work' ? 'hjemmefra' : 'fra jobb';
+  const { best, others, underway } = pick, leave = best.dep - j.before * MIN, arrive = best.arr + j.after * MIN, work = j.dir === 'work';
+  // Dagen står alt på kortet, så den nevnes bare når du må gå en annen dag enn vakten
+  const iso = toISO(new Date(leave)), day = iso === toISO(new Date(work ? j.shift : now)) ? '' : iso === todayISO() ? 'i dag ' : iso === addDays(todayISO(), 1) ? 'i morgen ' : `${fmt(iso, { weekday: 'long' })} `;
+  const wait = Math.floor((leave - now) / MIN), soon = wait < 90, where = work ? 'hjemmefra' : 'fra jobb';
   const margin = Math.floor((j.shift - arrive) / MIN);
-  const warning = j.dir !== 'work' ? '' : margin < 0 ? `${remaining(-margin)} for sent til vakten` : margin < j.early ? margin ? `Bare ${remaining(margin)} før vakten` : 'Akkurat når vakten starter' : '';
-  const late = best.legs.find(l => l.name && l.late > 0);
-  return wrap(
-    h('div', { class: 'travel-head' },
-      h('strong', {}, !day && wait <= 0 ? 'Gå nå' : `Gå ${where} ${day}${clock(leave)}`),
-      !day && wait > 0 && h('span', { class: 'muted' }, `Om ${remaining(wait)}`)),
-    h('ol', {}, best.legs.map(l => h('li', {}, legText(l)))),
-    h('p', {}, `${j.dir === 'work' ? 'På jobb' : 'Hjemme'} ${clock(arrive)}`, warning && h('span', { class: 'red' }, ` · ${warning}`)),
-    underway.length > 0 && h('p', { class: 'muted' }, `Allerede på vei? Fra ${best.legs.find(l => l.name).from}: ${underway.map(t => { const l = t.legs.find(x => x.name); return `${l.name} ${clock(l.dep)}`; }).join(', ')}.`),
+  const warning = !work ? '' : margin < 0 ? `${remaining(-margin)} for sent til vakten` : margin < j.early ? margin ? `Bare ${remaining(margin)} før vakten` : 'Akkurat når vakten starter' : '';
+  const rides = best.legs.filter(l => l.name), late = rides.find(l => l.late > 0), legs = h('ol', {}, best.legs.map(l => h('li', {}, legText(l))));
+  const target = `${work ? 'På jobb' : 'Hjemme'} ${clock(arrive)}`;
+  return [
+    brief ? h('p', {}, `Gå ${where} ${day}${clock(leave)}. ${target}.`) : h('div', { class: 'travel-head' },
+      h('strong', {}, wait <= 0 ? 'Gå nå' : `Gå ${where} ${day}${clock(leave)}`),
+      wait > 0 && iso === todayISO() && h('span', { class: 'muted' }, `Om ${remaining(wait)}`)),
+    soon ? [legs, h('p', {}, target)]
+      : !brief && h('p', {}, rides.length ? `${rides[0].name} ${clock(rides[0].dep)} fra ${rides[0].from}${rides.length > 1 ? `, ${rides.length - 1} bytte${rides.length > 2 ? 'r' : ''}` : ''}. ${target}.` : `${target}.`),
+    warning && h('p', { class: 'red' }, `${warning}.`),
+    underway.length > 0 && h('p', { class: 'muted' }, `Allerede på vei? Fra ${rides[0].from}: ${underway.map(t => { const l = t.legs.find(x => x.name); return `${l.name} ${clock(l.dep)}`; }).join(', ')}.`),
     late && h('p', { class: 'red' }, `${late.name} er ${late.late} min forsinket. Tidene over er oppdatert.`),
-    weatherSection(j, leave),
-    others.length > 0 && h('details', { open: travelOpen, ontoggle: ev => { travelOpen = ev.target.open; } },
-      h('summary', { 'data-focus': 'travel-more' }, 'Andre avganger'),
-      h('ul', {}, others.map(t => h('li', {},
-        `Gå ${clock(t.dep - j.before * MIN)} · ${t.legs.filter(l => l.name).map(l => `${l.name} ${clock(l.dep)}`).join(', ')} · ${j.dir === 'work' ? 'på jobb' : 'hjemme'} ${clock(t.arr + j.after * MIN)}`)))),
-    stale || '');
+    !brief && weatherSection(j, leave),
+    stale,
+    (!soon || others.length > 0) && h('details', { open: travelOpen, ontoggle: ev => { travelOpen = ev.target.open; } },
+      h('summary', { 'data-focus': 'travel-more' }, soon ? 'Andre avganger' : 'Vis reisen'),
+      !soon && legs,
+      others.length > 0 && [!soon && h('p', { class: 'muted' }, 'Andre avganger'), h('ul', {}, others.map(t => h('li', {},
+        `Gå ${clock(t.dep - j.before * MIN)} · ${t.legs.filter(l => l.name).map(l => `${l.name} ${clock(l.dep)}`).join(', ')} · ${work ? 'på jobb' : 'hjemme'} ${clock(t.arr + j.after * MIN)}`)))]),
+  ];
 }
 
 /* ---------- Innstillinger ---------- */

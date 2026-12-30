@@ -15,7 +15,9 @@
 <body>
 <nav class="tabs" aria-label="Hovedmeny">
   <button type="button" data-tab="today">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>I dag</button>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>I dag</button>
+  <button type="button" data-tab="lists">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M12 6h8M12 12h8M12 18h8"/></svg>Lister</button>
   <button type="button" data-tab="calendar">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>Kalender</button>
   <button type="button" data-tab="settings">
@@ -24,6 +26,7 @@
 
 <main>
   <section id="today" hidden></section>
+  <section id="lists" hidden></section>
   <section id="calendar" hidden></section>
   <section id="settings" hidden></section>
 </main>

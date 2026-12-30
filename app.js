@@ -49,7 +49,7 @@ const isRed = iso => parse(iso).getDay() === 0 || !!holiday(iso);
 const KEY = 'dagsplanerer.v1';
 const COLORS = { blue: 'Blå', green: 'Grønn', yellow: 'Gul', orange: 'Oransje', plum: 'Plomme', grey: 'Grå' };
 const REPEATS = ['none', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly'];
-const DEFAULTS = { theme: 'system', weekNumbers: true, duration: 60, shiftTitle: 'Jobb', shiftColor: 'green', calendarView: 'month' };
+const DEFAULTS = { theme: 'system', weekNumbers: true, duration: 60, shiftTitle: 'Jobb', shiftColor: 'green', calendarView: 'month', listView: 'todos' };
 const RULE_DAYS = { all: 'Alle dager', weekdays: 'Mandag–fredag', saturday: 'Lørdag', red: 'Søn- og helligdag' };
 const isDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && toISO(parse(v)) === v;
 const isTime = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
@@ -101,6 +101,7 @@ function cleanState(raw) {
       theme: ['system', 'light', 'dark'].includes(s.theme) ? s.theme : DEFAULTS.theme,
       weekNumbers: typeof s.weekNumbers === 'boolean' ? s.weekNumbers : DEFAULTS.weekNumbers,
       calendarView: ['month', 'week'].includes(s.calendarView) ? s.calendarView : DEFAULTS.calendarView,
+      listView: Object.hasOwn(LIST_VIEWS, s.listView) ? s.listView : DEFAULTS.listView,
       pay: cleanPay(s.pay),
       travel: cleanTravel(s.travel),
       routine: cleanRoutine(s.routine),
@@ -248,7 +249,7 @@ function payPanel() {
       row('Totalt', t.minutes, t.base + t.extra, 'total'),
       paid && t.extra > 0 && row('Herav tillegg', null, t.extra, 'part'))),
     t.incomplete > 0 && h('p', { class: 'muted' }, `${t.incomplete} ${t.incomplete === 1 ? 'vakt' : 'vakter'} uten sluttid er ikke regnet med.`),
-    !paid && h('button', { type: 'button', onclick: () => { showTab('settings'); $('#pay-settings').scrollIntoView(); } }, 'Legg inn timesats'));
+    !paid && h('button', { type: 'button', onclick: () => openSettings('pay') }, 'Legg inn timesats'));
 }
 
 /* ---------- Fane 1: I dag ---------- */
@@ -262,19 +263,6 @@ function nextShift(today = todayISO(), now = nowTime()) {
     if (event) return { event, iso, days };
   }
   return null;
-}
-function nextShiftButton() {
-  const next = nextShift();
-  if (!next) return null;
-  const { event: e, iso, days } = next;
-  const day = days === 0 ? 'I dag' : days === 1 ? 'I morgen'
-    : fmt(iso, days < 7 ? { weekday: 'long' } : { weekday: 'long', day: 'numeric', month: 'long' });
-  const until = days === 0 ? `Om ${remaining(toMin(e.start) - toMin(nowTime()))}` : days === 1 ? '' : `Om ${days} dager`;
-  return h('button', { type: 'button', class: 'next-shift', onclick: () => { select(iso); showTab('calendar'); } },
-    h('span', { class: 'swatch', color: e.color }),
-    h('span', {}, h('small', {}, 'Neste vakt'),
-      h('strong', { class: 'cap' }, `${day}${e.allDay ? '' : ` ${e.start}${e.end ? `–${e.end}` : ''}`}`)),
-    until && h('span', { class: 'until' }, until));
 }
 /** Dagens liste: ugjorte til og med i dag, og det som er krysset av i dag. Andre dager viser sine egne. */
 function todosOn(iso, today = todayISO()) {
@@ -349,8 +337,8 @@ function checklistSection(iso) {
       toggle: on => { state.packed = { date: iso, ids: packed.filter(id => id !== c.id).concat(on ? c.id : []) }; },
     }))));
 }
+let pastOpen = false;
 function renderToday() {
-  const tomorrow = tomorrowCard();
   const active = document.activeElement, focus = $('#today').contains(active) && active.dataset.focus;
   const iso = todayISO(), events = eventsOn(iso), now = nowTime();
   const list = h('ul', { class: 'agenda' });
@@ -358,7 +346,13 @@ function renderToday() {
   const mark = () => { list.append(h('li', { class: 'now' }, `Nå ${now}`)); marked = true; };
   const items = events.map(e => ({ time: e.allDay ? 0 : at(iso, e.start), el: eventButton(e, iso, true) }))
     .concat(rhythmItems(iso)).sort((a, b) => a.time - b.time);
+  // Det som er over, samles bak én linje når det er mer enn én ting
+  const over = items.filter(({ el }) => el.matches('.past') || el.querySelector(':scope > .past')), fold = over.length > 1;
+  if (fold) for (const item of items) if (item.time === 0) list.append(item.el);
+  if (fold) list.append(h('li', { class: 'over' }, h('details', { open: pastOpen, ontoggle: ev => { pastOpen = ev.target.open; } },
+    h('summary', { 'data-focus': 'past' }, `Tidligere i dag (${over.length})`), h('ul', { class: 'agenda' }, over.map(item => item.el)))));
   for (const item of items) {
+    if (fold && (item.time === 0 || over.includes(item))) continue;
     if (!marked && item.time > Date.now()) mark();
     list.append(item.el);
   }
@@ -372,10 +366,10 @@ function renderToday() {
         h('p', {}, fmt(iso, { day: 'numeric', month: 'long', year: 'numeric' })),
         state.settings.weekNumbers && h('p', { class: 'muted' }, `Uke ${weekNumber(iso)}`),
         holiday(iso) && h('p', { class: 'red' }, holiday(iso)))),
-    h('div', {}, !(tomorrow && nextShift()?.days === 1) && nextShiftButton(), travelCard(), tomorrow, shortNightNotes(), items.length ? list : h('div', { class: 'empty' },
+    h('div', {}, topCard(), shortNightNotes(), items.length ? list : h('div', { class: 'empty' },
       h('p', {}, 'Ingenting er planlagt i dag.'),
       h('button', { type: 'button', onclick: () => { select(iso); showTab('calendar'); } }, 'Åpne kalenderen')),
-      checklistSection(iso), habitSection(iso), todoSection(iso), foodSection()));
+      checklistSection(iso), listSummary(iso)));
   if (focus) $('#today').querySelector(`[data-focus="${focus}"]`)?.focus({ preventScroll: true });
 }
 
@@ -498,47 +492,61 @@ function paySettings() {
         save(); renderSettings();
       } }, 'Nytt tillegg')));
 }
+let settingsPage = '';
+function openSettings(page) { settingsPage = page; showTab('settings'); }
+const count = (n, one, many) => `${n || 'Ingen'} ${n === 1 ? one : many}`;
+/** Sidene i Innstillinger: tittel, kort status til menyen, og innhold. */
+function settingsPages() {
+  const s = state.settings, r = s.routine, { home, work } = s.travel;
+  const sum = steps => remaining(sumMinutes(steps) / MIN) || '0 min';
+  return {
+    routine: ['Dagsrytme', r.on ? `Opp senest ${r.wake}, ${remaining(r.sleep)} søvn` : 'Av', routineSettings],
+    steps: ['Morgen- og kveldsrutine', `Morgen ${r.split ? 'etter type vakt' : sum(r.steps)}, kveld ${sum(r.evening)}`, stepSettings],
+    food: ['Mat', `${count(state.food.dishes.length, 'rett', 'retter')}, ${count(r.meals.length, 'måltid', 'måltider').toLowerCase()} i tidslinjen`,
+      () => [h('h2', {}, 'Retter'), foodSettings(), h('h2', {}, 'Måltider'), mealEditor()]],
+    habits: ['Vaner', count(s.habits.length, 'vane', 'vaner'), habitSettings],
+    travel: ['Reise til jobb', home && work ? `${home.name} til ${work.name}` : 'Ikke satt opp', travelSettings],
+    pay: ['Lønn', s.pay.rate > 0 ? `${s.pay.rate.toLocaleString('nb-NO')} kr i timen` : 'Timesats mangler', paySettings],
+    checklist: ['Huskeliste for vakter', count(s.checklist.length, 'ting', 'ting'), checklistSettings],
+    general: ['Utseende og kalender', { system: 'Følger systemet', light: 'Lyst', dark: 'Mørkt' }[s.theme], generalSettings],
+    data: ['Data', 'Sikkerhetskopi og sletting', dataSettings],
+  };
+}
 function renderSettings() {
-  const s = state.settings;
-  const set = (key, value) => { s[key] = value; save(); applyTheme(); };
+  const pages = settingsPages(), page = pages[settingsPage];
+  if (page) return $('#settings').replaceChildren(
+    h('button', { type: 'button', class: 'back', onclick: () => { const from = settingsPage; openSettings(''); $(`[data-page="${from}"]`).focus({ preventScroll: true }); } }, '‹ Innstillinger'),
+    h('h1', {}, page[0]), ...[page[2]()].flat().filter(Boolean));
+  $('#settings').replaceChildren(h('h1', {}, 'Innstillinger'),
+    h('ul', { class: 'link-list' }, Object.entries(pages).map(([key, [title, status]]) => h('li', {},
+      h('button', { type: 'button', 'data-page': key, onclick: () => openSettings(key) }, h('span', {}, h('strong', {}, title), h('small', {}, status)), h('span', { class: 'until', 'aria-hidden': 'true' }, '›'))))));
+}
+function generalSettings() {
+  const s = state.settings, set = (key, value) => { s[key] = value; save(); applyTheme(); };
   const choice = (key, options, convert = String) => h('select', { onchange: ev => set(key, convert(ev.target.value)) },
     options.map(([v, text]) => h('option', { value: v, selected: v === s[key] }, text)));
+  return h('div', { class: 'group' },
+    h('label', { class: 'setting' }, h('span', {}, 'Utseende'),
+      choice('theme', [['system', 'Følg systemet'], ['light', 'Lyst'], ['dark', 'Mørkt']])),
+    h('label', { class: 'setting' }, h('span', {}, 'Vis ukenummer'),
+      h('input', { type: 'checkbox', checked: s.weekNumbers, onchange: ev => set('weekNumbers', ev.target.checked) })),
+    h('label', { class: 'setting' }, h('span', {}, 'Varighet på nye avtaler'),
+      choice('duration', [[15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 time'], [90, '1,5 timer'], [120, '2 timer']], Number)));
+}
+function dataSettings() {
   const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: importFile });
-
-  $('#settings').replaceChildren(
-    h('h1', {}, 'Innstillinger'),
-    h('div', { class: 'group' },
-      h('label', { class: 'setting' }, h('span', {}, 'Utseende'),
-        choice('theme', [['system', 'Følg systemet'], ['light', 'Lyst'], ['dark', 'Mørkt']])),
-      h('label', { class: 'setting' }, h('span', {}, 'Vis ukenummer'),
-        h('input', { type: 'checkbox', checked: s.weekNumbers, onchange: ev => set('weekNumbers', ev.target.checked) })),
-      h('label', { class: 'setting' }, h('span', {}, 'Varighet på nye avtaler'),
-        choice('duration', [[15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 time'], [90, '1,5 timer'], [120, '2 timer']], Number))),
-    h('h2', {}, 'Lønn'),
-    paySettings(),
-    h('h2', {}, 'Dagsrytme'),
-    routineSettings(),
-    h('h2', {}, 'Vaner'),
-    habitSettings(),
-    h('h2', {}, 'Retter'),
-    foodSettings(),
-    h('h2', {}, 'Huskeliste for vakter'),
-    checklistSettings(),
-    h('h2', {}, 'Reise til jobb'),
-    travelSettings(),
-    h('h2', {}, 'Data'),
-    h('div', { class: 'group' },
-      h('div', { class: 'setting' },
-        h('span', {}, 'Lagre sikkerhetskopi', h('small', {}, 'Avtaler og gjøremål finnes bare i denne nettleseren. Last ned en kopi for å ta vare på dem eller flytte dem.')),
-        h('button', { type: 'button', onclick: exportFile }, 'Last ned')),
-      h('div', { class: 'setting' },
-        h('span', {}, 'Hent sikkerhetskopi', h('small', {}, 'Erstatter alt som ligger i appen nå.')),
-        h('button', { type: 'button', onclick: () => file.click() }, 'Velg fil'), file),
-      h('div', { class: 'setting' },
-        h('span', {}, 'Slett alle avtaler', h('small', {}, `${state.events.length} lagret. Gjentatte avtaler telles én gang.`)),
-        h('button', { type: 'button', class: 'danger', disabled: !state.events.length, onclick: () => {
-          if (confirm('Slette alle avtalene i kalenderen?')) change('Alle avtaler er slettet', () => { state.events = []; });
-        } }, 'Slett alle'))));
+  return h('div', { class: 'group' },
+    h('div', { class: 'setting' },
+      h('span', {}, 'Lagre sikkerhetskopi', h('small', {}, 'Alt du har lagt inn, finnes bare i denne nettleseren. Last ned en kopi for å ta vare på det eller flytte det.')),
+      h('button', { type: 'button', onclick: exportFile }, 'Last ned')),
+    h('div', { class: 'setting' },
+      h('span', {}, 'Hent sikkerhetskopi', h('small', {}, 'Erstatter alt som ligger i appen nå.')),
+      h('button', { type: 'button', onclick: () => file.click() }, 'Velg fil'), file),
+    h('div', { class: 'setting' },
+      h('span', {}, 'Slett alle avtaler', h('small', {}, `${state.events.length} lagret. Gjentatte avtaler telles én gang.`)),
+      h('button', { type: 'button', class: 'danger', disabled: !state.events.length, onclick: () => {
+        if (confirm('Slette alle avtalene i kalenderen?')) change('Alle avtaler er slettet', () => { state.events = []; });
+      } }, 'Slett alle')));
 }
 function exportFile() {
   const file = new File([JSON.stringify(state, null, 2)], `dagsplanerer-${todayISO()}.json`, { type: 'application/json' });
@@ -736,7 +744,7 @@ importForm.addEventListener('submit', ev => {
 /* ---------- Oppstart ---------- */
 function render() {
   applyTheme();
-  ({ today: renderToday, calendar: renderCalendar, settings: renderSettings })[tab]();
+  ({ today: renderToday, lists: renderLists, calendar: renderCalendar, settings: renderSettings })[tab]();
 }
 function showTab(name) {
   tab = name;
@@ -747,7 +755,7 @@ function showTab(name) {
   render();
   scrollTo(0, 0);
 }
-for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
+for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => { settingsPage = ''; showTab(b.dataset.tab); });
 
 // Hold «I dag» oppdatert når klokka går, uten å stjele tastaturfokus unødig
 let shownMinute = '';
@@ -758,11 +766,11 @@ function tick() {
   refreshToday();
 }
 function refreshToday() {
-  if (tab !== 'today' || dialog.open) return;
+  if (!['today', 'lists'].includes(tab) || dialog.open) return;
   const active = document.activeElement;
   // Ikke tegn på nytt mens noen skriver, eller når fokus ikke kan settes tilbake
-  if ($('#today').contains(active) && (pickingDish(active) || !active.dataset.focus || ['text', 'date'].includes(active.type))) return;
-  renderToday();
+  if ($(`#${tab}`).contains(active) && (pickingDish(active) || !active.dataset.focus || ['text', 'date'].includes(active.type))) return;
+  render();
 }
 setInterval(tick, 5000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { shownMinute = ''; tick(); } });

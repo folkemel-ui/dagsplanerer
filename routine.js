@@ -222,57 +222,67 @@ function stepEditor(key) {
       if (!isMinutes(n)) { toast('Skriv inn hele minutter, fra 0 til 240.'); return length.focus(); }
       list.push({ id: newId(), text: text.value.trim(), minutes: n });
       redraw();
-      $(`#routine-settings form[data-list="${key}"] input`).focus();
+      $(`#settings form[data-list="${key}"] input`).focus();
     } }, text, length, h('span', { class: 'unit' }, 'min'), h('button', { type: 'submit' }, 'Legg til')),
   ];
 }
+let openMeal = '';
 function mealEditor() {
   const r = state.settings.routine, redraw = () => { save(); renderSettings(); };
-  const pick = (x, key, options, label) => h('select', { 'aria-label': label, onchange: ev => { x[key] = ev.target.value; redraw(); } },
-    Object.entries(options).map(([v, t]) => h('option', { value: v, selected: v === x[key] }, t)));
-  return h('div', { class: 'setting rules' },
-    h('span', {}, 'Måltider', h('small', {}, 'Vises i tidslinjen på dagene de gjelder. Frokost kan ligge i morgenrutinen.')),
-    r.meals.map(x => h('div', { class: 'rule', role: 'group', 'aria-label': x.text },
-      h('input', { type: 'text', maxlength: '60', value: x.text, 'aria-label': 'Måltid', autocomplete: 'off',
-        onchange: ev => { if (ev.target.value.trim()) { x.text = ev.target.value.trim(); save(); } else ev.target.value = x.text; } }),
+  const pick = (x, key, options, label) => h('label', { class: 'field' }, label, h('select', { onchange: ev => { x[key] = ev.target.value; redraw(); } },
+    Object.entries(options).map(([v, t]) => h('option', { value: v, selected: v === x[key] }, t))));
+  const when = x => ({ clock: `kl. ${x.time}`, leave: `${remaining(x.minutes) || '0 min'} før du går`, shift: `${remaining(x.minutes) || '0 min'} ut i vakten`, home: `${remaining(x.minutes) || '0 min'} etter at du er hjemme` })[x.anchor];
+  return h('div', { class: 'group', id: 'meal-settings' },
+    h('p', { class: 'setting hint' }, 'Vises i tidslinjen på dagene de gjelder, når dagsrytmen er på. Frokost kan ligge i morgenrutinen.'),
+    r.meals.map(x => h('details', { class: 'setting dish', open: x.id === openMeal, ontoggle: ev => { if (ev.target.open) openMeal = x.id; else if (openMeal === x.id) openMeal = ''; } },
+      h('summary', {}, h('span', {}, x.text), h('small', {}, `${x.days === 'all' ? 'Alle dager' : DAY_TYPES[x.days]}, ${when(x)}`)),
+      h('label', { class: 'field' }, 'Navn', h('input', { type: 'text', maxlength: '60', value: x.text, autocomplete: 'off',
+        onchange: ev => { if (ev.target.value.trim()) { x.text = ev.target.value.trim(); redraw(); } else ev.target.value = x.text; } })),
       pick(x, 'days', { all: 'Alle dager', ...DAY_TYPES }, 'Dager'),
       pick(x, 'anchor', MEAL_ANCHORS, 'Når'),
-      x.anchor === 'clock'
-        ? h('input', { type: 'time', value: x.time, 'aria-label': 'Klokkeslett', onchange: ev => { if (isTime(ev.target.value)) { x.time = ev.target.value; save(); } else ev.target.value = x.time; } })
-        : h('div', { class: 'pair' }, minuteInput(x.minutes, 'Minutter', n => { x.minutes = n; save(); }, 720), h('span', {}, 'min')),
-      h('button', { type: 'button', class: 'danger', 'aria-label': `Fjern ${x.text}`,
-        onclick: () => change('Måltidet er fjernet', () => { state.settings.routine.meals = state.settings.routine.meals.filter(y => y.id !== x.id); }) }, 'Fjern'))),
-    h('button', { type: 'button', onclick: () => { r.meals.push(...cleanMeals([{ text: 'Måltid' }])); redraw(); } }, 'Nytt måltid'),
-    !r.meals.length && h('button', { type: 'button', onclick: () => { r.meals = cleanMeals(SUGGESTED_MEALS); redraw(); } }, 'Bruk forslag'));
+      h('label', { class: 'field' }, x.anchor === 'clock' ? 'Klokkeslett' : 'Minutter', x.anchor === 'clock'
+        ? h('input', { type: 'time', value: x.time, onchange: ev => { if (isTime(ev.target.value)) { x.time = ev.target.value; save(); } else ev.target.value = x.time; } })
+        : minuteInput(x.minutes, 'Minutter', n => { x.minutes = n; redraw(); }, 720)),
+      h('button', { type: 'button', class: 'danger',
+        onclick: () => change('Måltidet er fjernet', () => { state.settings.routine.meals = state.settings.routine.meals.filter(y => y.id !== x.id); }) }, 'Fjern måltidet'))),
+    h('div', { class: 'setting' },
+      h('button', { type: 'button', onclick: () => { const [meal] = cleanMeals([{ text: 'Måltid' }]); r.meals.push(meal); openMeal = meal.id; redraw(); } }, 'Nytt måltid'),
+      !r.meals.length && h('button', { type: 'button', onclick: () => { r.meals = cleanMeals(SUGGESTED_MEALS); redraw(); } }, 'Bruk forslag til måltider')));
 }
-function routineSettings() {
-  const r = state.settings.routine, redraw = () => { save(); renderSettings(); };
-  const time = (key, label, hint) => h('label', { class: 'setting' }, h('span', {}, label, h('small', {}, hint)),
+const routineTime = (r, key, label, hint) => h('label', { class: 'setting' }, h('span', {}, label, h('small', {}, hint)),
     h('input', { type: 'time', class: 'fit', value: r[key], onchange: ev => { if (isTime(ev.target.value)) { r[key] = ev.target.value; save(); } else ev.target.value = r[key]; } }));
-  const toggle = (key, label, hint, after) => h('label', { class: 'setting' }, h('span', {}, label, hint && h('small', {}, hint)),
-    h('input', { type: 'checkbox', checked: r[key], onchange: ev => { r[key] = ev.target.checked; after?.(); redraw(); } }));
-  const heading = (text, steps) => h('div', { class: 'setting' }, h('span', {}, h('strong', {}, text), h('small', {}, `${remaining(sumMinutes(steps) / MIN) || '0 min'} til sammen`)));
-  const list = r.split ? routineTab : 'steps';
+const routineToggle = (r, key, label, hint, after) => h('label', { class: 'setting' }, h('span', {}, label, hint && h('small', {}, hint)),
+    h('input', { type: 'checkbox', checked: r[key], onchange: ev => { r[key] = ev.target.checked; after?.(); save(); renderSettings(); } }));
+function routineSettings() {
+  const r = state.settings.routine;
   return h('div', { class: 'group', id: 'routine-settings' },
-    toggle('on', 'Vis dagsrytme på I dag', 'Når du må opp, rutiner, måltider og når du bør legge deg'),
+    routineToggle(r, 'on', 'Vis dagsrytme på I dag', 'Når du må opp, rutiner, måltider og når du bør legge deg'),
     r.on && [
-      time('wake', 'Stå opp senest', 'Brukes på fridager og før sene vakter. Må du opp tidligere, regner appen det ut.'),
+      routineTime(r, 'wake', 'Stå opp senest', 'Brukes på fridager og før sene vakter. Må du opp tidligere, regner appen det ut.'),
       h('label', { class: 'setting' }, h('span', {}, 'Ønsket søvn'),
         h('select', { onchange: ev => { r.sleep = Number(ev.target.value); save(); } },
           [...Array(9)].map((_, i) => 360 + i * 30).map(n => h('option', { value: n, selected: n === r.sleep }, remaining(n))))),
       h('label', { class: 'setting' }, h('span', {}, 'Gjøre deg klar', h('small', {}, 'Minutter rett før du går')), minuteInput(r.ready, 'Minutter til å gjøre deg klar', n => { r.ready = n; save(); })),
-      toggle('showFree', 'Vis ledig tid', 'Perioder på minst en time'),
-      toggle('split', 'Egne morgenrutiner', 'Én for tidligvakt, én for senvakt og én for fridager', () => {
+      routineToggle(r, 'showFree', 'Vis ledig tid', 'Perioder på minst en time'),
+    ]);
+}
+function stepSettings() {
+  const r = state.settings.routine, list = r.split ? routineTab : 'steps';
+  const heading = (text, steps) => h('div', { class: 'setting' }, h('span', {}, h('strong', {}, text), h('small', {}, `${remaining(sumMinutes(steps) / MIN) || '0 min'} til sammen`)));
+  return [
+    !r.on && h('p', { class: 'muted list-hint' }, 'Rutinene vises når du slår på dagsrytmen.'),
+    h('div', { class: 'group' },
+      routineToggle(r, 'split', 'Egne morgenrutiner', 'Én for tidligvakt, én for senvakt og én for fridager', () => {
         // Start med den felles rutinen, så ingen begynner tom
         if (r.split && !r.early.length && !r.late.length && !r.free.length) for (const k of Object.keys(DAY_TYPES)) r[k] = cleanSteps(r.steps.map(({ text, minutes }) => ({ text, minutes })));
       }),
-      r.split && time('lateFrom', 'Senvakt starter fra', 'Vakter før dette regnes som tidligvakt'),
+      r.split && routineTime(r, 'lateFrom', 'Senvakt starter fra', 'Vakter før dette regnes som tidligvakt'),
       r.split && h('label', { class: 'setting' }, h('span', {}, 'Rutine du endrer'),
         h('select', { onchange: ev => { routineTab = ev.target.value; renderSettings(); } },
           Object.entries(DAY_TYPES).map(([k, t]) => h('option', { value: k, selected: k === routineTab }, t)))),
-      heading(r.split ? `Morgenrutine, ${DAY_TYPES[routineTab].toLowerCase()}` : 'Morgenrutine', r[list]), stepEditor(list),
+      heading(r.split ? `Morgenrutine, ${DAY_TYPES[routineTab].toLowerCase()}` : 'Morgenrutine', r[list]), stepEditor(list)),
+    h('div', { class: 'group' },
       heading('Kveldsrutine', r.evening), stepEditor('evening'),
-      !r.evening.length && h('div', { class: 'setting' }, h('button', { type: 'button', onclick: () => { r.evening = cleanSteps(SUGGESTED_EVENING); redraw(); } }, 'Bruk forslag til kveldsrutine')),
-      mealEditor(),
-    ]);
+      !r.evening.length && h('div', { class: 'setting' }, h('button', { type: 'button', onclick: () => { r.evening = cleanSteps(SUGGESTED_EVENING); save(); renderSettings(); } }, 'Bruk forslag til kveldsrutine'))),
+  ];
 }
