@@ -27,6 +27,7 @@ const cleanRoutine = r => ({
   meals: cleanMeals(r?.meals),
   ready: isMinutes(r?.ready) ? r.ready : 15, // gjøre seg klar rett før avgang
   showFree: r?.showFree !== false,
+  soft: r?.soft !== false, // legg deg litt før kvelden før en kort natt eller en tidligvakt
 });
 const SUGGESTED_EVENING = [{ text: 'Legge fram klær', minutes: 5 }, { text: 'Lage matpakke', minutes: 10 }, { text: 'Pusse tenner', minutes: 5 }, { text: 'Lade telefonen', minutes: 0 }];
 const SUGGESTED_MEALS = [
@@ -81,7 +82,7 @@ function morningPlan(iso, quiet) {
 }
 
 /** Kvelden for en dag: når du er hjemme fra siste vakt, kveldsrutinen, og når du bør legge deg. */
-function eveningPlan(iso, quiet) {
+function eveningBase(iso, quiet) {
   const r = state.settings.routine, total = sumMinutes(r.evening);
   const last = timedShifts(iso).filter(e => e.end).at(-1), overnight = !!last && last.endsNext > '03:00';
   const home = last && !overnight ? homeAfter(shiftEnd(last, iso), quiet) : null;
@@ -89,6 +90,21 @@ function eveningPlan(iso, quiet) {
   const next = morningPlan(addDays(iso, 1), quiet), ideal = next.wake - r.sleep * MIN;
   const bed = Math.max(ideal, home ? home.time + total : 0);
   return { home, last, start: bed - total, bed, wake: next.wake, sleep: Math.round((next.wake - bed) / MIN), short: bed > ideal };
+}
+
+/** Kvelden, med leggetiden flyttet inntil en time fram når neste natt blir kort eller neste kveld må starte mye tidligere. */
+function eveningPlan(iso, quiet) {
+  const plan = eveningBase(iso, quiet), r = state.settings.routine;
+  if (!r.soft || !plan.bed || plan.short) return plan;
+  const next = eveningBase(addDays(iso, 1), quiet);
+  if (!next.bed) return plan;
+  const lost = next.short ? r.sleep - next.sleep : 0;
+  const jump = (plan.bed - at(iso, '00:00') - (next.wake - r.sleep * MIN - at(addDays(iso, 1), '00:00'))) / MIN;
+  const wanted = lost >= 30 ? lost : jump >= 90 ? jump / 2 : 0, total = plan.bed - plan.start;
+  const bed = Math.max(plan.bed - Math.min(60, Math.round(wanted / 5) * 5) * MIN, plan.home ? plan.home.time + total : 0);
+  const earlier = Math.round((plan.bed - bed) / MIN);
+  if (earlier < 15) return plan;
+  return { ...plan, bed, start: bed - total, sleep: plan.sleep + earlier, earlier, why: lost >= 30 ? 'neste natt blir kort' : 'du må tidligere i seng i morgen' };
 }
 
 function mealTimes(iso, m, e) {
@@ -102,11 +118,12 @@ function mealTimes(iso, m, e) {
   }).filter(Boolean);
 }
 
-/** Ledige perioder på minst en time mellom morgenrutinen og kvelden. */
-function freeTime(iso, m, e, meals) {
+/** Ledige perioder på minst «shortest» minutter mellom morgenrutinen og kvelden. «skip» er et gjøremål som ikke skal telle med. */
+function freeTime(iso, m, e, meals, shortest = 60, skip = '') {
   const busy = [];
   const add = (from, to, label) => busy.push({ from, to, label });
   for (const ev of eventsOn(iso)) if (!ev.allDay) add(at(iso, ev.start), ev.end ? shiftEnd(ev, iso) : at(iso, ev.start) + 60 * MIN, ev.title);
+  for (const t of plannedTodos(iso)) if (t.id !== skip) add(at(iso, t.time), at(iso, t.time) + (t.minutes || 30) * MIN, t.text);
   if (m.leave) add(m.ready ?? m.leave.time, at(iso, m.shift.start), m.ready ? 'du må gjøre deg klar' : m.leave.travel ? 'du må gå' : m.shift.title);
   if (e.home) add(shiftEnd(e.last, iso), e.home.time, 'du er hjemme');
   for (const x of meals) add(x.time, x.time + 30 * MIN, x.text.toLowerCase());
@@ -115,7 +132,7 @@ function freeTime(iso, m, e, meals) {
   const gaps = [];
   let from = m.end;
   for (const b of busy) {
-    if (b.from - from >= 60 * MIN) gaps.push({ from, to: b.from, label: b.label });
+    if (b.from - from >= shortest * MIN) gaps.push({ from, to: b.from, label: b.label });
     from = Math.max(from, b.to);
   }
   return gaps;
@@ -159,7 +176,7 @@ function rhythmItems(iso, now = Date.now()) {
     if (plan.home && hasTravel()) add(plan.home.time, 'Hjemme', '', plan.home.approx, 'hjemme', '', '');
     if (!plan.bed) return;
     if (r.evening.length) items.push({ time: plan.start + 1, label: 'Kveldsrutine', el: routineRow('evening', 'Kveldsrutine', r.evening, plan.start, day, now) });
-    add(plan.bed + 2, 'Legg deg', `${remaining(Math.max(0, plan.sleep))} søvn, opp ${clock(plan.wake)}`, plan.short && plan.home?.approx, 'legg-deg', plan.short ? 'short' : '');
+    add(plan.bed + 2, 'Legg deg', `${remaining(Math.max(0, plan.sleep))} søvn, opp ${clock(plan.wake)}${plan.earlier ? `. ${remaining(plan.earlier)} før vanlig, fordi ${plan.why}` : ''}`, plan.short && plan.home?.approx, 'legg-deg', plan.short ? 'short' : '');
   };
 
   // Rett etter midnatt hører kvelden fortsatt til dagen før
@@ -260,6 +277,7 @@ function routineSettings() {
         h('select', { onchange: ev => { r.sleep = Number(ev.target.value); save(); } },
           [...Array(9)].map((_, i) => 360 + i * 30).map(n => h('option', { value: n, selected: n === r.sleep }, remaining(n))))),
       h('label', { class: 'setting' }, h('span', {}, 'Gjøre deg klar', h('small', {}, 'Minutter rett før du går')), minuteInput(r.ready, 'Minutter til å gjøre deg klar', n => { r.ready = n; save(); })),
+      routineToggle(r, 'soft', 'Mykere overgang til tidligvakt', 'Foreslår leggetid inntil en time før, kvelden før en kort natt eller en tidlig kveld'),
       routineToggle(r, 'showFree', 'Vis ledig tid', 'Perioder på minst en time'),
     ]);
 }

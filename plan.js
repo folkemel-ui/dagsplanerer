@@ -70,6 +70,7 @@ function dayParts(iso) {
     }
     add(isShift(e) ? 'work' : 'event', start, end, { color: e.color, title: e.title });
   }
+  for (const t of plannedTodos(iso)) add('event', at(iso, t.time), at(iso, t.time) + (t.minutes || 30) * MIN, { color: 'accent', title: t.text });
   return parts;
 }
 const PART_NAMES = { sleep: 'Søvn', routine: 'Rutiner', travel: 'Reise', work: 'Jobb' };
@@ -115,7 +116,7 @@ function tomorrowPart(iso, j) {
     (up || w || todos.length > 0 || dish) && h('dl', {},
       up && row('Morgen', up),
       w && row('Vær', h('span', { class: 'with-icon' }, weatherIcon(w), h('span', {}, `${weatherShort(w)} ${leave ? 'når du går' : 'midt på dagen'}`)), h('small', { class: 'muted' }, 'Fra MET Norge')),
-      todos.length > 0 && row('Gjøremål', todos.slice(0, 3).map(t => t.text).join(', '), todos.length > 3 && ` og ${todos.length - 3} til`),
+      todos.length > 0 && row('Gjøremål', todos.slice(0, 3).map(t => (t.time ? `${t.time} ${t.text}` : t.text)).join(', '), todos.length > 3 && ` og ${todos.length - 3} til`),
       dish && row('Middag', dish.name)));
 }
 /** Ett kort med reisen hjem, neste vakt og, om kvelden, morgendagen. */
@@ -216,7 +217,7 @@ let movingTodo = '', movingDate = '';
 function moveTodo(t, date) {
   movingTodo = '';
   change(`Flyttet til ${date === todayISO() ? 'i dag' : date === addDays(todayISO(), 1) ? 'i morgen' : fmt(date, { weekday: 'long', day: 'numeric', month: 'long' })}`,
-    () => { state.todos.find(x => x.id === t.id).date = date; });
+    () => { Object.assign(state.todos.find(x => x.id === t.id), { date, time: '' }); });
 }
 const todoMenuButton = t => h('button', { type: 'button', 'aria-label': `Flytt eller slett ${t.text}`, title: 'Flytt eller slett', 'aria-expanded': String(movingTodo === t.id), 'data-focus': `move-${t.id}`,
   onclick: () => { movingTodo = movingTodo === t.id ? '' : t.id; movingDate = ''; render(); appear(document.querySelector(`#${tab} .move`)); } }, '⋯');
@@ -225,6 +226,7 @@ function todoMenu(t) {
   const today = todayISO(), tomorrow = addDays(today, 1);
   if (!movingDate || movingDate < today) movingDate = t.date > tomorrow ? t.date : addDays(today, 2);
   return h('div', { class: 'move' },
+    !t.done && planFields(t),
     !t.done && [
       t.date > today && h('button', { type: 'button', 'data-focus': 'move-today', onclick: () => moveTodo(t, today) }, 'Flytt til i dag'),
       t.date !== tomorrow && h('button', { type: 'button', 'data-focus': 'move-tomorrow', onclick: () => moveTodo(t, tomorrow) }, 'Flytt til i morgen'),

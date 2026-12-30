@@ -83,9 +83,11 @@ function cleanEvent(e) {
     endsNext: !allDay && e.end === '23:59' && isTime(e.endsNext) ? e.endsNext : '', // egentlig sluttid når vakten går over midnatt
   };
 }
+const TODO_MINUTES = [15, 30, 45, 60, 90, 120];
 function cleanTodo(t) {
   if (!t || typeof t.text !== 'string' || !t.text.trim() || !isDate(t.date)) return null;
-  return { id: typeof t.id === 'string' && t.id ? t.id : newId(), text: t.text.trim(), date: t.date, done: isDate(t.done) ? t.done : '' };
+  return { id: typeof t.id === 'string' && t.id ? t.id : newId(), text: t.text.trim(), date: t.date, done: isDate(t.done) ? t.done : '',
+    time: isTime(t.time) ? t.time : '', minutes: TODO_MINUTES.includes(t.minutes) ? t.minutes : 0 }; // valgfritt klokkeslett og varighet
 }
 const cleanTicks = t => (isDate(t?.date) && Array.isArray(t.ids) ? { date: t.date, ids: t.ids.filter(id => typeof id === 'string') } : { date: '', ids: [] });
 function cleanState(raw) {
@@ -274,7 +276,7 @@ function nextShift(today = todayISO(), now = nowTime()) {
 /** Dagens liste: ugjorte til og med i dag, og det som er krysset av i dag. Andre dager viser sine egne. */
 function todosOn(iso, today = todayISO()) {
   return state.todos.filter(t => (t.done ? t.done === iso : iso === today ? t.date <= today : iso > today && t.date === iso))
-    .sort((a, b) => !!a.done - !!b.done); // det som er gjort, legges nederst
+    .sort((a, b) => !!a.done - !!b.done || (a.time || '99').localeCompare(b.time || '99')); // det som er gjort, legges nederst
 }
 let todoDraft = '', todoDate = '', todoDateOpen = false;
 
@@ -311,13 +313,16 @@ function checkRow({ text, note, checked, focus, toggle, remove, action, below })
     remove && h('button', { type: 'button', 'aria-label': `Slett ${text}`, title: 'Slett', onclick: remove }, '×'),
     below);
 }
+function finishTodo(t, on) {
+  const today = todayISO(), mine = todosOn(today).includes(t);
+  t.done = on ? today : '';
+  if (on && mine && todosOn(today).every(x => x.done)) celebrate('gjoeremaal', 'Alt er gjort i dag!');
+}
+/** «Kl. 10:00, 30 min». Klokkeslettet gjelder bare dagen det ble satt for. */
+const todoWhen = t => (t.done ? '' : [t.time && t.date >= todayISO() && `kl. ${t.time}`, t.minutes > 0 && remaining(t.minutes)].filter(Boolean).join(', '));
 const todoRow = (t, note) => checkRow({
-  text: t.text, note, checked: !!t.done, focus: `todo-${t.id}`, action: todoMenuButton(t), below: todoMenu(t),
-  toggle: on => {
-    const today = todayISO(), mine = todosOn(today).includes(t);
-    t.done = on ? today : '';
-    if (on && mine && todosOn(today).every(x => x.done)) celebrate('gjoeremaal', 'Alt er gjort i dag!');
-  },
+  text: t.text, note: note || todoWhen(t) ? capital([note, todoWhen(t)].filter(Boolean).join(', ')) : null, checked: !!t.done, focus: `todo-${t.id}`, action: todoMenuButton(t), below: todoMenu(t),
+  toggle: on => finishTodo(t, on),
 });
 /** Skjema for nytt gjøremål. Uten fast dag får man velge dato. */
 function todoForm(fixedDay) {
@@ -382,7 +387,7 @@ function renderToday() {
   let marked = false;
   const mark = () => { list.append(h('li', { class: 'now' }, `Nå ${now}`)); marked = true; };
   const items = events.map(e => ({ time: e.allDay ? 0 : at(iso, e.start), label: e.allDay ? '' : e.title, el: eventButton(e, iso, true) }))
-    .concat(rhythmItems(iso)).sort((a, b) => a.time - b.time);
+    .concat(rhythmItems(iso), todoItems(iso)).sort((a, b) => a.time - b.time);
   // Det som er over, samles bak én linje når det er mer enn én ting
   const over = items.filter(({ el }) => el.matches('.past') || el.querySelector(':scope > .past')), fold = over.length > 1;
   if (fold) for (const item of items) if (item.time === 0) list.append(item.el);

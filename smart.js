@@ -84,3 +84,76 @@ function weekReview(today = todayISO(), now = nowTime()) {
       row('Merk deg', notes.map(text => h('div', {}, text)))),
       h('button', { type: 'button', class: 'review-open', 'data-focus': 'review-open', onclick: () => { state.settings.calendarView = 'week'; save(); select(next[0]); showTab('calendar'); } }, 'Se neste uke')));
 }
+
+/* ---------- Forslag til når ---------- */
+const plannedTodos = iso => state.todos.filter(t => t.date === iso && t.time && !t.done);
+/** Ledige perioder som passer til noe som tar «minutes», innenfor vanlige tider på dagen. */
+function freeSlots(iso, minutes, { from = '08:00', to = '21:00', now = Date.now(), skip = '' } = {}) {
+  const shifts = eventsOn(iso).filter(isShift), open = shifts.find(e => !e.allDay && !e.end), quarter = 15 * MIN;
+  if (shifts.some(e => e.allDay)) return [];
+  const m = morningPlan(iso, true), e = eveningPlan(iso, true);
+  const first = Math.max(at(iso, from), now + 10 * MIN), last = Math.min(at(iso, to), open ? leaveFor(open, iso, true).time : Infinity); // uten sluttid vet vi ikke når du er ferdig
+  return freeTime(iso, m, e, mealTimes(iso, m, e), minutes, skip)
+    .map(g => ({ from: Math.ceil(Math.max(g.from, first) / quarter) * quarter, to: Math.min(g.to, last) }))
+    .filter(g => g.to - g.from >= minutes * MIN);
+}
+/** Inntil tre forslag den neste uka: to i dag, ellers ett per dag. */
+function suggestTimes(t, today = todayISO(), now = Date.now()) {
+  const start = t.date > today ? t.date : today, found = [];
+  for (let n = 0; n < 7 && found.length < 3; n++) {
+    const iso = addDays(start, n);
+    for (const g of freeSlots(iso, t.minutes || 30, { now, skip: t.id }).slice(0, iso === today ? 2 : 1)) found.push({ iso, time: clock(g.from) });
+  }
+  return found.slice(0, 3);
+}
+function planFields(t) {
+  const set = (text, values) => { movingTodo = ''; change(text, () => { Object.assign(state.todos.find(x => x.id === t.id), values); }); };
+  const slots = suggestTimes(t);
+  return h('div', { class: 'slots' },
+    h('label', {}, 'Tar omtrent', h('select', { 'data-focus': 'todo-minutes', onpointerdown: () => { dishPickedAt = Date.now(); },
+      onchange: ev => { dishPickedAt = 0; t.minutes = Number(ev.target.value); save(); render(); } },
+      h('option', { value: 0 }, 'Ikke valgt'), TODO_MINUTES.map(n => h('option', { value: n, selected: n === t.minutes }, remaining(n))))),
+    h('small', {}, slots.length ? 'Da har du ledig tid:' : 'Fant ingen ledig tid den neste uka.'),
+    slots.map(s => h('button', { type: 'button', 'data-focus': `slot-${s.iso}-${s.time}`, onclick: () => set(`Planlagt ${dayName(s.iso)} kl. ${s.time}`, { date: s.iso, time: s.time }) },
+      `${capital(dayName(s.iso))} ${s.time}`)),
+    t.time && h('button', { type: 'button', 'data-focus': 'slot-clear', onclick: () => set('Klokkeslettet er fjernet', { time: '' }) }, 'Fjern klokkeslett'));
+}
+/** Gjøremål med klokkeslett, til tidslinjen på I dag. */
+const todoItems = iso => plannedTodos(iso).map(t => {
+  const time = at(iso, t.time), past = time + (t.minutes || 30) * MIN < Date.now();
+  return { time: time + 5, label: t.text, el: h('li', { class: `rhythm ${past ? 'past' : ''}` },
+    h('span', { class: 'time' }, t.time),
+    h('span', { class: 'icon-slot' }, h('input', { type: 'checkbox', 'aria-label': `${t.text} er gjort`, 'data-focus': `plan-${t.id}`,
+      onchange: ev => { finishTodo(t, ev.target.checked); save(); ev.target.closest('li').classList.toggle('done', ev.target.checked); settle(); } })),
+    h('span', {}, h('span', { class: 'what text' }, t.text), t.minutes > 0 && h('small', {}, remaining(t.minutes)))) };
+});
+
+/* ---------- Handledag ---------- */
+/** Når butikkene regnes som åpne. Søn- og helligdager er stengt. */
+const shopsClose = iso => (isRed(iso) ? null : iso.endsWith('-12-24') ? '13:00' : iso.endsWith('-12-31') ? '15:00' : parse(iso).getDay() === 6 ? '18:00' : '21:00');
+function shoppingPlan(today = todayISO(), now = Date.now()) {
+  const open = shoppingItems().filter(x => !x.done), own = state.food.extra.filter(x => !x.done);
+  if (!open.length && !own.length) return null;
+  const planned = state.todos.find(t => !t.done && t.date >= today && t.text.trim().toLowerCase() === 'handle');
+  if (planned) return { planned };
+  const need = open.flatMap(x => x.uses.filter(u => !state.food.bought[u.iso]?.includes(x.key)).map(u => u.iso)).sort()[0];
+  const dish = need && dishOn(need).name, options = [];
+  for (let iso = today; iso <= (need ?? addDays(today, 6)); iso = addDays(iso, 1)) {
+    const close = shopsClose(iso), to = iso === need && close > '16:00' ? '16:00' : close; // samme dag må du rekke å lage maten
+    const slot = close && freeSlots(iso, 60, { from: '09:00', to, now })[0];
+    if (slot) options.push({ iso, slot, work: eventsOn(iso).some(isShift) });
+  }
+  return { need, dish, ...(options.find(x => !x.work) ?? options[0]) }; // helst en fridag, ellers den første dagen med tid
+}
+function shoppingNote() {
+  const p = shoppingPlan();
+  if (!p) return null;
+  if (p.planned) return h('div', { class: 'shop-note' }, `Handling er planlagt ${dayName(p.planned.date)}${p.planned.time ? ` kl. ${p.planned.time}` : ''}.`);
+  const meal = p.need && `${p.dish} ${dayName(p.need)}`;
+  if (!p.slot) return h('div', { class: 'shop-note warn' }, p.need ? `Du mangler varer til ${meal}, men appen finner ikke ledig tid til å handle før det.` : 'Appen finner ikke ledig tid til å handle den neste uka.');
+  return h('div', { class: 'shop-note' },
+    h('p', {}, h('strong', {}, `Handle ${dayName(p.iso)} mellom ${clock(p.slot.from)} og ${clock(p.slot.to)}.`), meal && ` Da har du varene til ${meal}.`),
+    h('button', { type: 'button', 'data-focus': 'shop-plan', onclick: () => change(`Handling er lagt inn ${dayName(p.iso)}`, () => {
+      state.todos.push(cleanTodo({ text: 'Handle', date: p.iso, time: clock(p.slot.from), minutes: 60 }));
+    }) }, 'Legg inn som gjøremål'));
+}

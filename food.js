@@ -90,6 +90,7 @@ function shoppingSection() {
     value: shoppingDraft, 'data-focus': 'shopping-new', oninput: ev => { shoppingDraft = ev.target.value; } });
   return h('section', { class: 'todos' },
     h('h2', {}, 'Handleliste', any && h('small', {}, left ? `${left} igjen` : 'Alt er kjøpt')),
+    shoppingNote(),
     any ? h('ul', { class: 'cap-notes' },
       items.map(x => checkRow({ text: x.text, note: x.uses.map(u => `${u.dish} ${dayName(u.iso, today)}`).join(', '), checked: x.done,
         focus: `buy-${encodeURIComponent(x.key)}`, toggle: on => setBought(x, on) })),
