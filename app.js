@@ -104,6 +104,7 @@ function cleanState(raw) {
     birthdays: cleanBirthdays(raw?.birthdays),
     packing: cleanPacking(raw?.packing),
     routes: cleanRoutes(raw?.routes),
+    backup: cleanBackup(raw?.backup),
     calendar: cleanCalendar(raw?.calendar),
     food: cleanFood(raw?.food),
     habitLog: cleanHabitLog(raw?.habitLog),
@@ -415,7 +416,7 @@ function renderToday() {
         h('p', {}, fmt(iso, { day: 'numeric', month: 'long', year: 'numeric' })),
         state.settings.weekNumbers && h('p', { class: 'muted' }, `Uke ${weekNumber(iso)}`),
         holiday(iso) && h('p', { class: 'red' }, holiday(iso)))),
-    h('div', {}, greeting(iso), nextUp(items, iso), dayStripe(iso), topCard(), weekReview(iso, now), calendarNote(), giftNotes(), learnNote(), shortNightNotes(), items.length ? list : h('div', { class: 'empty' }, picture('fri-dag'),
+    h('div', {}, greeting(iso), nextUp(items, iso), dayStripe(iso), topCard(), weekReview(iso, now), calendarNote(), giftNotes(), backupNote(), learnNote(), shortNightNotes(), items.length ? list : h('div', { class: 'empty' }, picture('fri-dag'),
       h('p', {}, 'Ingenting er planlagt i dag.'),
       h('button', { type: 'button', onclick: () => { select(iso); showTab('calendar'); } }, 'Åpne kalenderen')),
       checklistSection(iso), tripSection(false), listSummary(iso)));
@@ -560,7 +561,7 @@ function settingsPages() {
     checklist: ['Huskeliste for vakter', count(s.checklist.length, 'ting', 'ting'), checklistSettings],
     calendar: ['Varsler på iPhone', calendarStale() ? 'Bør oppdateres' : state.calendar.until ? 'Oppdatert' : 'Ikke satt opp', calendarSettings],
     general: ['Utseende og kalender', { system: 'Følger systemet', light: 'Lyst', dark: 'Mørkt' }[s.theme], generalSettings],
-    data: ['Data', 'Sikkerhetskopi og sletting', dataSettings],
+    data: ['Data', backupStatus().replace(/\.$/, ''), dataSettings],
   };
 }
 function renderSettings() {
@@ -593,8 +594,8 @@ function dataSettings() {
   const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: importFile });
   return h('div', { class: 'group' },
     h('div', { class: 'setting' },
-      h('span', {}, 'Lagre sikkerhetskopi', h('small', {}, 'Alt du har lagt inn, finnes bare i denne nettleseren. Last ned en kopi for å ta vare på det eller flytte det.')),
-      h('button', { type: 'button', onclick: exportFile }, 'Last ned')),
+      h('span', {}, 'Lagre sikkerhetskopi', h('small', {}, `${backupStatus()} Alt du har lagt inn, finnes bare på denne enheten.`)),
+      h('button', { type: 'button', onclick: exportFile }, 'Lagre kopi')),
     h('div', { class: 'setting' },
       h('span', {}, 'Hent sikkerhetskopi', h('small', {}, 'Erstatter alt som ligger i appen nå.')),
       h('button', { type: 'button', onclick: () => file.click() }, 'Velg fil'), file),
@@ -603,28 +604,6 @@ function dataSettings() {
       h('button', { type: 'button', class: 'danger', disabled: !state.events.length, onclick: () => {
         if (confirm('Slette alle avtalene i kalenderen?')) change('Alle avtaler er slettet', () => { state.events = []; });
       } }, 'Slett alle')));
-}
-function exportFile() {
-  const file = new File([JSON.stringify(state, null, 2)], `dagsplanerer-${todayISO()}.json`, { type: 'application/json' });
-  // På mobil er delemenyen tryggest (iPhone laster ikke alltid ned filer fra hjemskjerm-apper)
-  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
-    navigator.share({ files: [file] }).catch(err => { if (err.name !== 'AbortError') toast('Kunne ikke dele sikkerhetskopien.'); });
-    return;
-  }
-  const url = URL.createObjectURL(file);
-  h('a', { href: url, download: file.name }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-async function importFile(ev) {
-  const file = ev.target.files[0];
-  ev.target.value = '';
-  if (!file) return;
-  let raw;
-  try { raw = JSON.parse(await file.text()); } catch { /* håndteres under */ }
-  if (!Array.isArray(raw?.events)) return toast('Filen er ikke en sikkerhetskopi fra Dagsplanerer.');
-  const next = cleanState(raw);
-  const lost = raw.events.length - next.events.length;
-  change(`Hentet ${next.events.length} ${next.events.length === 1 ? 'avtale' : 'avtaler'}${lost ? `, hoppet over ${lost} med feil` : ''}`, () => { state = next; });
 }
 function applyTheme() {
   document.documentElement.dataset.accent = state.settings.accent;
