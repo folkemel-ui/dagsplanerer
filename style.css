@@ -599,3 +599,13 @@ form { display: grid; gap: 16px; }
   --topp-tak: light-dark(#6f7b9b, #070b14);
   --topp-vindu: light-dark(#e5a93f, #f0c15f);
 }
+
+/* Været hjemme, oppå tegningen. Snøfnuggene i vintertegningen vises bare når været er ukjent. */
+.scene.overskyet { --topp-sol: transparent; --topp-glo: transparent; --topp-sky: transparent; }
+.kjent-vaer path[stroke="var(--aarstid-snoe)"][stroke-width="3"] { display: none; }
+.vaer .skyer { fill: light-dark(color-mix(in srgb, var(--topp-fjell) 75%, var(--topp-tak)), color-mix(in srgb, var(--topp-fjell) 65%, var(--topp-hus))); }
+.vaer .regn { stroke: var(--blue); stroke-opacity: .6; stroke-width: 1.6; animation: fall 1.1s linear infinite; }
+.vaer .snoe { stroke: light-dark(#fff, #dfe7f0); stroke-width: 3.6; animation: fall 9s linear infinite; }
+.vaer .lyn { fill: var(--yellow); }
+.vaer .taake { stroke: var(--topp-himmel); stroke-opacity: .85; stroke-width: 9; }
+@keyframes fall { to { transform: translate(-20px, 160px); } }

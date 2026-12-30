@@ -42,10 +42,32 @@ function seasonOf(iso) {
   if (month === 12 || day <= '01-06') return 'jul';
   return month < 3 ? 'vinter' : month < 6 ? 'vaar' : month < 9 ? 'sommer' : 'hoest';
 }
+/** Dråper eller fnugg i et felt på 160 enheter, tegnet to ganger under hverandre så fallet går rundt uten hopp. */
+function falling(cls, amount, mark) {
+  let marks = '';
+  for (let i = 0; i < amount; i++) {
+    const x = 262 + (i * 61.8) % 150, y = (i * 160 / amount + (i * 37) % 23) % 160;
+    marks += mark(x.toFixed(1), y.toFixed(1)) + mark((x + 20).toFixed(1), (y - 160).toFixed(1));
+  }
+  return `<path class="${cls}" fill="none" stroke-linecap="round" d="${marks}"/>`;
+}
+/** Skyer, nedbør, tåke og torden fra symbolkoden til MET. Tomt når det er opphold og sol eller måne. */
+function weatherLayer(code) {
+  const c = code.split('_')[0], amount = c.startsWith('light') ? 12 : c.startsWith('heavy') ? 44 : 26;
+  if (/^(clearsky|fair|partlycloudy)$/.test(c)) return '';
+  if (c === 'fog') return '<path class="taake" fill="none" stroke-linecap="round" d="M276 62h70M362 62h60M300 80h110M268 98h60M346 98h70M290 116h100"/>';
+  // Nedbøren begynner under skyene
+  return '<clipPath id="under-skyene"><path d="M250 46h150v114H250z"/></clipPath><g clip-path="url(#under-skyene)">'
+    + (/rain|sleet/.test(c) ? falling('regn', c.includes('sleet') ? amount / 2 : amount, (x, y) => `M${x} ${y}l-1.2 9.5`) : '')
+    + (/snow|sleet/.test(c) ? falling('snoe', c.includes('sleet') ? amount / 2 : amount, (x, y) => `M${x} ${y}h.01`) : '') + '</g>'
+    + (c.includes('thunder') ? '<path class="lyn" d="M331 50h10l-5 11h8l-17 21 4-15h-7z"/>' : '')
+    + '<path class="skyer" d="M286 56a9 9 0 0 1 1-18 14 14 0 0 1 26-5 12 12 0 0 1 15 23zM340 50a10 10 0 0 1 2-20 16 16 0 0 1 30-6 14 14 0 0 1 17 26z"/>';
+}
 function dayScene(iso, hour = new Date().getHours()) {
-  const sky = skyAt(hour), season = seasonOf(iso);
-  return h('div', { class: `scene topp-${sky}` }, drawing(SKIES[sky], '', true),
-    drawing(SEASONS[season === '17-mai' && sky === 'natt' ? 'vaar' : season], '', true)); // flagget er nede om natten
+  const sky = skyAt(hour), season = seasonOf(iso), now = weatherNow(), layer = now && weatherLayer(now.code);
+  return h('div', { class: `scene topp-${sky}${now ? ' kjent-vaer' : ''}${layer ? ' overskyet' : ''}` }, drawing(SKIES[sky], '', true),
+    drawing(SEASONS[season === '17-mai' && sky === 'natt' ? 'vaar' : season], '', true), // flagget er nede om natten
+    layer && drawing(layer, 'vaer', true));
 }
 
 /* ---------- Liten feiring ---------- */

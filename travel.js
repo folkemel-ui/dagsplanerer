@@ -220,5 +220,5 @@ function travelSettings() {
     stopPicker('work', 'Holdeplass ved jobben'),
     minutes('walkWork', 'Gangtid ved jobben', 'Minutter mellom holdeplassen og jobben'),
     minutes('early', 'Framme før vakten', 'Minutter du vil ha å gå på'),
-    h('p', { class: 'setting hint' }, 'Holdeplassene og tidspunktet sendes til Entur for å finne avganger, og omtrentlig posisjon til MET for å hente været. Resten blir på denne enheten.'));
+    h('p', { class: 'setting hint' }, 'Holdeplassene og tidspunktet sendes til Entur for å finne avganger, og omtrentlig posisjon til MET for å hente været, også til tegningen øverst på I dag. Resten blir på denne enheten.'));
 }

@@ -62,6 +62,14 @@ function forecastAt(stop, time) {
   return hit && time < hit.time + hit.hours * 60 * MIN ? hit : null;
 }
 
+/** Været hjemme akkurat nå, til tegningen øverst på I dag. Null når holdeplassen eller været ikke er kjent. */
+function weatherNow() {
+  const { home } = state.settings.travel;
+  if (!home) return null;
+  refreshWeather(home);
+  return forecastAt(home, Date.now());
+}
+
 /** Vind nevnes bare når den merkes. */
 const weatherShort = w => `${Math.round(w.temp) || 0}°, ${weatherText(w.code)}${w.wind >= 8 ? ` og vind ${Math.round(w.wind)} m/s` : ''}`;
 

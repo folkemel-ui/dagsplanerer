@@ -3,14 +3,14 @@
 // og tas først i bruk når alt er på plass. Kontrollsummene fylles inn av versjon.sh.
 const FILES = {
   './': 'sha256-SaMDj9WlejN3c87mcdHPoSxpZxWBsgv0MLLcrtA5qJ8=',
-  'style.css': 'sha256-/aOZEifAlORrghWHWgxAGQGHd20svbRS77q3erLjsE8=',
+  'style.css': 'sha256-cP8i3ornIwecq6h410yz2o6darPLgm7GW38CwvzyQIw=',
   'dates.js': 'sha256-DVLLlXDrZ6e4b1hSg3QJ/zNANQL/Whajoc/p71a2Z3Q=',
   'ui.js': 'sha256-uZ0BexP+itW5oUz9i15MDFQXchD1zAejLjFzpV1nbgI=',
   'icons.js': 'sha256-Vlt13B+0/TJrIaGARCVuHjLWYscp59+TH3wPixSR+nc=',
-  'tegninger.js': 'sha256-orf1PZ0PHRNBPqtf9k44DeKdYIEymcLm88SH27SIseM=',
+  'tegninger.js': 'sha256-hF4xLVuI0deY2xs/BaaiL1U7TvEP0t7LsN5lr8BIGOU=',
   'scan.js': 'sha256-sxdN3qDJX8ACRnTm0eQBXkky9v1WDc1KXXEe0qgJzOA=',
-  'travel.js': 'sha256-GCdTQbaNZC3Wh1VzqI3n81NsLE96uOwWL3CBfUU5BTY=',
-  'weather.js': 'sha256-0eZrhXPjhKlUNgl4LVlfUD9YUaPDn+bdP0OfI7xdpeg=',
+  'travel.js': 'sha256-wz51d176VUXb8uCrNqtoW/Cix39t3dfIaOwG8aycHhU=',
+  'weather.js': 'sha256-NQSq6rdW//lGFLy8AAD8x7a7JL67f5dmdeaDlQi4xW8=',
   'routine.js': 'sha256-XjFezt0WgEhX4Wpl1IJoDs4Tjs+NdIliuhHKKOq7OyI=',
   'food.js': 'sha256-1sJCLKvphmbP204zX0143sNHNwlsK6Eh/uMoCL5gnmc=',
   'meals.js': 'sha256-ObxxQUVnHQifLmVHqX4rtGvDee7VjCEn8Du6kyte6RM=',
@@ -32,7 +32,7 @@ const FILES = {
   'manifest.webmanifest': 'sha256-pZ4VDNafZgO1My2CxCU4H0HTKs34ZWS9pbb7WzyRPhY=',
   'icons/icon-192.png': 'sha256-RTBQi/XfRep+y1f0paDj6Nb6S4XCAPI8UAOMz3qLfOo=',
 };
-const CACHE = 'dagsplanerer-40996ebbc980';
+const CACHE = 'dagsplanerer-beba551f01e8';
 
 self.addEventListener('install', e => {
   // Stemmer ikke én av filene, avbrytes alt, og nettleseren prøver igjen neste gang
