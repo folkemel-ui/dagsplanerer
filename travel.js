@@ -1,0 +1,194 @@
+'use strict';
+/* Reise til og fra jobb, med avganger fra Entur.
+   Bare holdeplassene og tidspunktet sendes. Gangtid og vakter blir på enheten. */
+const TRAVEL_KEY = 'dagsplanerer.reise';
+const ENTUR = { 'ET-Client-Name': 'privat-dagsplanerer' };
+const MIN = 60000;
+const VEHICLES = { tram: 'Bane', bus: 'Buss', coach: 'Buss', rail: 'Tog', metro: 'T-bane', water: 'Båt' };
+
+const at = (iso, time) => { const d = parse(iso); d.setHours(0, toMin(time), 0, 0); return d.getTime(); };
+const clock = ms => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+
+function cleanTravel(t) {
+  const stop = s => (s && /^NSR:StopPlace:\d+$/.test(s.id) && typeof s.name === 'string' ? { id: s.id, name: s.name } : null);
+  const minutes = (v, fallback) => (Number.isInteger(v) && v >= 0 && v <= 120 ? v : fallback);
+  return { home: stop(t?.home), work: stop(t?.work), walkHome: minutes(t?.walkHome, 5), walkWork: minutes(t?.walkWork, 5), early: minutes(t?.early, 10) };
+}
+
+/* ---------- Hvilken reise er aktuell nå? ---------- */
+/** Hjem fra vakten som pågår (og 90 min etter), ellers til neste vakt den kommende uka. */
+function currentJourney(now = Date.now()) {
+  const t = state.settings.travel;
+  if (!t.home || !t.work) return null;
+  const today = toISO(new Date(now));
+  for (const iso of [addDays(today, -1), today]) for (const e of state.events.filter(isShift)) {
+    if (e.allDay || !e.end || !occursOn(e, iso)) continue;
+    const start = at(iso, e.start);
+    const end = e.endsNext ? at(addDays(iso, 1), e.endsNext) : e.end === '23:59' ? at(addDays(iso, 1), '00:00') : at(iso, e.end);
+    if (start <= now && now < end + 90 * MIN) return { dir: 'home', shift: end, from: t.work, to: t.home, before: t.walkWork, after: t.walkHome };
+  }
+  const next = nextShift(today, clock(now));
+  if (!next || next.event.allDay || next.days > 7) return null;
+  return { dir: 'work', shift: at(next.iso, next.event.start), from: t.home, to: t.work, before: t.walkHome, after: t.walkWork, early: t.early };
+}
+const journeyKey = j => [j.dir, j.shift, j.from.id, j.to.id, j.before, j.after, j.early].join('|');
+
+/* ---------- Entur ---------- */
+const TRIP = `{ tripPatterns { legs { mode expectedStartTime aimedStartTime expectedEndTime realtime line { publicCode }
+  fromPlace { name quay { publicCode } } toPlace { name } fromEstimatedCall { cancellation destinationDisplay { frontText } } } } }`;
+
+async function fetchTrips(j, searches) {
+  const parts = searches.map((s, i) =>
+    `s${i}: trip(from: {place: "${j.from.id}"}, to: {place: "${j.to.id}"}, dateTime: "${new Date(s.time).toISOString()}", arriveBy: ${s.arriveBy}, numTripPatterns: 6) ${TRIP}`);
+  const res = await fetch('https://api.entur.io/journey-planner/v3/graphql', {
+    method: 'POST', headers: { ...ENTUR, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query: `{ ${parts.join(' ')} }` }), signal: AbortSignal.timeout(12000),
+  });
+  if (!res.ok) throw new Error(`Entur svarte ${res.status}`);
+  const { data } = await res.json();
+  if (!data) throw new Error('Entur fant ikke reisen');
+  const trips = new Map();
+  for (const p of Object.values(data).flatMap(s => s?.tripPatterns ?? [])) {
+    const rides = p.legs.filter(l => l.line);
+    if (!rides.length || rides.some(l => l.fromEstimatedCall?.cancellation)) continue;
+    const legs = p.legs.map(l => ({
+      name: l.line ? `${VEHICLES[l.mode] ?? 'Linje'} ${l.line.publicCode ?? ''}`.trim() : '',
+      from: l.fromPlace.name, to: l.toPlace.name, quay: l.fromPlace.quay?.publicCode ?? '', sign: l.fromEstimatedCall?.destinationDisplay?.frontText ?? '',
+      dep: Date.parse(l.expectedStartTime), arr: Date.parse(l.expectedEndTime),
+      late: Math.round((Date.parse(l.expectedStartTime) - Date.parse(l.aimedStartTime)) / MIN), live: !!l.realtime,
+    }));
+    trips.set(rides.map(l => l.line.publicCode + l.aimedStartTime).join(), { dep: legs[0].dep, arr: legs.at(-1).arr, legs });
+  }
+  return [...trips.values()].sort((a, b) => a.dep - b.dep || a.arr - b.arr);
+}
+
+const reachable = (j, t, now) => t.dep - j.before * MIN >= now - MIN;
+async function findTrips(j, now = Date.now()) {
+  // Første som går: både de du rekker å gå til, og de som går mens du eventuelt er på vei
+  const soon = [{ time: now, arriveBy: false }, { time: now + j.before * MIN, arriveBy: false }];
+  if (j.dir === 'home') return fetchTrips(j, now > j.shift ? soon : [{ time: j.shift + j.before * MIN, arriveBy: false }]);
+  const arrive = j.shift - j.after * MIN;
+  const trips = await fetchTrips(j, [{ time: arrive - j.early * MIN, arriveBy: true }, { time: arrive, arriveBy: true }]);
+  // For sent ute til å rekke vakten: vis det første som går
+  return trips.some(t => reachable(j, t, now)) ? trips : fetchTrips(j, soon);
+}
+
+/** Beste reise du rekker å gå til: siste som er framme i god tid, ellers den som er først framme. */
+function pickTrip(j, trips, now = Date.now()) {
+  const left = trips.filter(t => reachable(j, t, now));
+  const inTime = j.dir === 'work' ? left.filter(t => t.arr + j.after * MIN <= j.shift - j.early * MIN) : [];
+  const best = inTime.at(-1) ?? left.reduce((a, b) => (!a || b.arr < a.arr ? b : a), null);
+  if (!best) return null;
+  const i = left.indexOf(best);
+  return {
+    best,
+    others: j.dir === 'work' ? left.slice(Math.max(0, i - 1), i + 3).filter(t => t !== best) : left.slice(i + 1, i + 4),
+    // Går snart, men bare innen rekkevidde hvis du alt har begynt å gå
+    underway: trips.filter(t => t.dep >= now && !reachable(j, t, now)).slice(0, 3),
+  };
+}
+
+/* ---------- Hurtiglager, så siste svar vises uten nett ---------- */
+let travelCache = null;
+try { travelCache = JSON.parse(localStorage.getItem(TRAVEL_KEY)); } catch { /* starter tomt */ }
+let travelBusy = false, travelTried = { key: '', time: 0, failed: false };
+
+async function refreshTravel(j) {
+  const key = journeyKey(j), now = Date.now();
+  // Ferske tider tett på reisen, ellers holder det med noen timer
+  const near = Math.abs(j.shift - now) < 3 * 60 * MIN;
+  const age = travelCache?.key === key ? now - travelCache.time : Infinity;
+  if (travelBusy || age < (near ? MIN - 5000 : 6 * 60 * MIN)) return;
+  if (travelTried.key === key && travelTried.failed && now - travelTried.time < MIN - 5000) return;
+  travelBusy = true;
+  try {
+    const trips = await findTrips(j);
+    travelCache = { key, time: Date.now(), trips };
+    travelTried = { key, time: now, failed: false };
+    try { localStorage.setItem(TRAVEL_KEY, JSON.stringify(travelCache)); } catch { /* vises likevel nå */ }
+  } catch { travelTried = { key, time: now, failed: true }; }
+  travelBusy = false;
+  refreshToday();
+}
+
+/* ---------- Visning ---------- */
+let travelOpen = false;
+function legText(l) {
+  if (!l.name) return `Gå til ${l.to}, ${remaining(Math.max(1, Math.round((l.arr - l.dep) / MIN)))}`;
+  return `${l.name}${l.sign ? ` mot ${l.sign}` : ''} ${clock(l.dep)} fra ${l.from}${l.quay ? ` (plattform ${l.quay})` : ''}, framme ${l.to} ${clock(l.arr)}`;
+}
+function travelCard() {
+  const j = currentJourney();
+  if (!j) return null;
+  refreshTravel(j);
+  const title = j.dir === 'work' ? 'Reis til jobb' : 'Reis hjem', key = journeyKey(j), failed = travelTried.key === key && travelTried.failed;
+  const wrap = (...children) => h('section', { class: 'travel', 'aria-label': title }, h('small', { class: 'muted' }, title), ...children);
+  if (travelCache?.key !== key) return wrap(h('p', {}, failed ? 'Får ikke kontakt med Entur. Prøver igjen om litt.' : 'Henter avganger …'));
+
+  const now = Date.now(), pick = pickTrip(j, travelCache.trips, now);
+  const stale = failed && h('p', { class: 'muted' }, `Uten kontakt med Entur. Tidene ble hentet ${toISO(new Date(travelCache.time)) === todayISO() ? '' : `${fmt(toISO(new Date(travelCache.time)), { day: 'numeric', month: 'long' })} `}kl. ${clock(travelCache.time)}.`);
+  if (!pick) return wrap(h('p', {}, 'Fant ingen avganger som passer.'), stale || '');
+
+  const { best, others, underway } = pick, leave = best.dep - j.before * MIN, arrive = best.arr + j.after * MIN;
+  const iso = toISO(new Date(leave)), day = iso === todayISO() ? '' : iso === addDays(todayISO(), 1) ? 'i morgen ' : `${fmt(iso, { weekday: 'long' })} `;
+  const wait = Math.floor((leave - now) / MIN), where = j.dir === 'work' ? 'hjemmefra' : 'fra jobb';
+  const margin = Math.floor((j.shift - arrive) / MIN);
+  const warning = j.dir !== 'work' ? '' : margin < 0 ? `${remaining(-margin)} for sent til vakten` : margin < j.early ? margin ? `Bare ${remaining(margin)} før vakten` : 'Akkurat når vakten starter' : '';
+  const late = best.legs.find(l => l.name && l.late > 0);
+  return wrap(
+    h('div', { class: 'travel-head' },
+      h('strong', {}, !day && wait <= 0 ? 'Gå nå' : `Gå ${where} ${day}${clock(leave)}`),
+      !day && wait > 0 && h('span', { class: 'muted' }, `Om ${remaining(wait)}`)),
+    h('ol', {}, best.legs.map(l => h('li', {}, legText(l)))),
+    h('p', {}, `${j.dir === 'work' ? 'På jobb' : 'Hjemme'} ${clock(arrive)}`, warning && h('span', { class: 'red' }, ` · ${warning}`)),
+    underway.length > 0 && h('p', { class: 'muted' }, `Allerede på vei? Fra ${best.legs.find(l => l.name).from}: ${underway.map(t => { const l = t.legs.find(x => x.name); return `${l.name} ${clock(l.dep)}`; }).join(', ')}.`),
+    late && h('p', { class: 'red' }, `${late.name} er ${late.late} min forsinket. Tidene over er oppdatert.`),
+    others.length > 0 && h('details', { open: travelOpen, ontoggle: ev => { travelOpen = ev.target.open; } },
+      h('summary', { 'data-focus': 'travel-more' }, 'Andre avganger'),
+      h('ul', {}, others.map(t => h('li', {},
+        `Gå ${clock(t.dep - j.before * MIN)} · ${t.legs.filter(l => l.name).map(l => `${l.name} ${clock(l.dep)}`).join(', ')} · ${j.dir === 'work' ? 'på jobb' : 'hjemme'} ${clock(t.arr + j.after * MIN)}`)))),
+    stale || '');
+}
+
+/* ---------- Innstillinger ---------- */
+function stopPicker(key, label) {
+  const travel = state.settings.travel, stop = travel[key];
+  const set = value => { travel[key] = value; save(); renderSettings(); };
+  if (stop) return h('div', { class: 'setting' }, h('span', {}, label, h('small', {}, stop.name)),
+    h('button', { type: 'button', 'aria-label': `Endre ${label.toLowerCase()}`, onclick: () => set(null) }, 'Endre'));
+  const results = h('div', { class: 'stops', role: 'status' });
+  let timer, latest = 0;
+  const search = async text => {
+    const id = ++latest;
+    if (text.length < 2) return results.replaceChildren();
+    let content;
+    try {
+      const res = await fetch(`https://api.entur.io/geocoder/v1/autocomplete?${new URLSearchParams({ text, lang: 'no', size: 6, layers: 'venue' })}`, { headers: ENTUR, signal: AbortSignal.timeout(10000) });
+      if (!res.ok) throw new Error();
+      const found = (await res.json()).features.map(f => cleanTravel({ home: { id: f.properties.id, name: f.properties.label } }).home).filter(Boolean);
+      content = found.length ? found.map(s => h('button', { type: 'button', onclick: () => set(s) }, s.name)) : ['Fant ingen holdeplass med det navnet.'];
+    } catch { content = ['Får ikke søkt nå. Sjekk at du har nett.']; }
+    if (id === latest) results.replaceChildren(...content);
+  };
+  return h('div', { class: 'setting stop-search' }, h('label', {}, label,
+    h('input', { type: 'text', autocomplete: 'off', placeholder: 'Søk etter holdeplass', oninput: ev => {
+      clearTimeout(timer);
+      timer = setTimeout(search, 350, ev.target.value.trim());
+    } })), results);
+}
+function travelSettings() {
+  const travel = state.settings.travel;
+  const minutes = (key, label, hint) => h('label', { class: 'setting' }, h('span', {}, label, h('small', {}, hint)),
+    h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', value: travel[key], onchange: ev => {
+      const n = Number(ev.target.value.trim() || NaN);
+      if (Number.isInteger(n) && n >= 0 && n <= 120) { travel[key] = n; save(); } else toast('Skriv inn hele minutter, fra 0 til 120.');
+      ev.target.value = travel[key];
+    } }));
+  return h('div', { class: 'group', id: 'travel-settings' },
+    stopPicker('home', 'Holdeplass hjemme'),
+    minutes('walkHome', 'Gangtid hjemme', 'Minutter mellom hjemmet og holdeplassen'),
+    stopPicker('work', 'Holdeplass ved jobben'),
+    minutes('walkWork', 'Gangtid ved jobben', 'Minutter mellom holdeplassen og jobben'),
+    minutes('early', 'Framme før vakten', 'Minutter du vil ha å gå på'),
+    h('p', { class: 'setting hint' }, 'Holdeplassene og tidspunktet sendes til Entur for å finne avganger. Resten blir på denne enheten.'));
+}

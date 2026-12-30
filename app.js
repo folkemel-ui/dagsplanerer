@@ -95,6 +95,7 @@ function cleanState(raw) {
       theme: ['system', 'light', 'dark'].includes(s.theme) ? s.theme : DEFAULTS.theme,
       weekNumbers: typeof s.weekNumbers === 'boolean' ? s.weekNumbers : DEFAULTS.weekNumbers,
       pay: cleanPay(s.pay),
+      travel: cleanTravel(s.travel),
       shiftTitle: typeof s.shiftTitle === 'string' && s.shiftTitle.trim() ? s.shiftTitle : DEFAULTS.shiftTitle,
       shiftColor: Object.hasOwn(COLORS, s.shiftColor) ? s.shiftColor : DEFAULTS.shiftColor,
       duration: [15, 30, 45, 60, 90, 120].includes(s.duration) ? s.duration : DEFAULTS.duration,
@@ -311,7 +312,7 @@ function renderToday() {
         h('p', {}, fmt(iso, { day: 'numeric', month: 'long', year: 'numeric' })),
         state.settings.weekNumbers && h('p', { class: 'muted' }, `Uke ${weekNumber(iso)}`),
         holiday(iso) && h('p', { class: 'red' }, holiday(iso)))),
-    h('div', {}, nextShiftButton(), events.length ? list : h('div', { class: 'empty' },
+    h('div', {}, nextShiftButton(), travelCard(), events.length ? list : h('div', { class: 'empty' },
       h('p', {}, 'Ingenting er planlagt i dag.'),
       h('button', { type: 'button', onclick: () => { select(iso); showTab('calendar'); } }, 'Åpne kalenderen')),
       todoSection(iso)));
@@ -430,6 +431,8 @@ function renderSettings() {
         choice('duration', [[15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 time'], [90, '1,5 timer'], [120, '2 timer']], Number))),
     h('h2', {}, 'Lønn'),
     paySettings(),
+    h('h2', {}, 'Reise til jobb'),
+    travelSettings(),
     h('h2', {}, 'Data'),
     h('div', { class: 'group' },
       h('div', { class: 'setting' },
@@ -659,6 +662,9 @@ function tick() {
   const minute = `${todayISO()} ${nowTime()}`;
   if (minute === shownMinute) return;
   shownMinute = minute;
+  refreshToday();
+}
+function refreshToday() {
   if (tab !== 'today' || dialog.open) return;
   const active = document.activeElement;
   // Ikke tegn på nytt mens noen skriver, eller når fokus ikke kan settes tilbake
