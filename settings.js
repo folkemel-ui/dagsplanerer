@@ -1,6 +1,13 @@
 'use strict';
 /* Fane 3: Innstillinger. */
 let settingsPage = '';
+const SETTINGS_GROUPS = {
+  Jobb: ['pay', 'checklist', 'travel'],
+  Hverdag: ['routine', 'steps', 'habits'],
+  Hjem: ['chores', 'birthdays', 'packing'],
+  Mat: ['food', 'shop', 'meals'],
+  App: ['calendar', 'general', 'data'],
+};
 function openSettings(page) { settingsPage = page; showTab('settings'); }
 /** Sidene i Innstillinger: tittel, kort status til menyen, og innhold. */
 function settingsPages() {
@@ -9,8 +16,10 @@ function settingsPages() {
   return {
     routine: ['Dagsrytme', r.on ? `Opp senest ${r.wake}, ${remaining(r.sleep)} søvn` : 'Av', routineSettings],
     steps: ['Morgen- og kveldsrutine', `Morgen ${r.split ? 'etter type vakt' : sum(r.steps)}, kveld ${sum(r.evening)}`, stepSettings],
-    food: ['Mat', `${count(state.food.dishes.length, 'rett', 'retter')}, ${count(r.meals.length, 'måltid', 'måltider').toLowerCase()} i tidslinjen`,
-      () => [h('h2', {}, 'Retter'), foodSettings(), h('h2', {}, 'Har hjemme'), pantrySettings(), h('h2', {}, 'Matbudsjett'), budgetSettings(), h('h2', {}, 'Rekkefølge i butikken'), aisleSettings(), h('h2', {}, 'Måltider'), mealEditor()]],
+    food: ['Retter', count(state.food.dishes.length, 'rett', 'retter'), foodSettings],
+    shop: ['Handling og budsjett', state.food.budget > 0 ? `${kr(state.food.budget)} i måneden` : 'Uten budsjett',
+      () => [h('h2', {}, 'Matbudsjett'), budgetSettings(), h('h2', {}, 'Har hjemme'), pantrySettings(), h('h2', { id: 'aisle-title' }, 'Rekkefølge i butikken'), aisleSettings()]],
+    meals: ['Måltider i tidslinjen', count(r.meals.length, 'måltid', 'måltider'), mealEditor],
     habits: ['Vaner', count(s.habits.length, 'vane', 'vaner'), habitSettings],
     chores: ['Husarbeid', state.chores.length ? `${state.chores.length} på rundgang` : 'Ikke satt opp', choreSettings],
     birthdays: ['Bursdager', count(state.birthdays.length, 'bursdag', 'bursdager'), birthdaySettings],
@@ -26,11 +35,13 @@ function settingsPages() {
 function renderSettings() {
   const pages = settingsPages(), page = pages[settingsPage];
   if (page) return $('#settings').replaceChildren(
-    h('button', { type: 'button', class: 'back', onclick: () => { const from = settingsPage; openSettings(''); $(`[data-page="${from}"]`).focus({ preventScroll: true }); } }, '‹ Innstillinger'),
+    h('button', { type: 'button', class: 'back', onclick: () => { const from = settingsPage; openSettings(''); const row = $(`[data-page="${from}"]`); row.scrollIntoView({ block: 'center' }); row.focus({ preventScroll: true }); } }, '‹ Innstillinger'),
     h('h1', {}, page[0]), ...[page[2]()].flat().filter(Boolean));
   $('#settings').replaceChildren(h('h1', {}, 'Innstillinger'),
-    h('ul', { class: 'link-list' }, Object.entries(pages).map(([key, [title, status]]) => h('li', {},
-      h('button', { type: 'button', 'data-page': key, onclick: () => openSettings(key) }, h('span', {}, h('strong', {}, title), h('small', {}, status)), h('span', { class: 'until', 'aria-hidden': 'true' }, '›'))))));
+    ...Object.entries(SETTINGS_GROUPS).flatMap(([name, keys]) => [h('h2', {}, name), h('ul', { class: 'link-list' }, keys.map(key => {
+      const [title, status] = pages[key];
+      return h('li', {}, h('button', { type: 'button', 'data-page': key, onclick: () => openSettings(key) }, h('span', {}, h('strong', {}, title), h('small', {}, status)), h('span', { class: 'until', 'aria-hidden': 'true' }, '›')));
+    }))]));
 }
 function checklistSettings() {
   const list = state.settings.checklist;

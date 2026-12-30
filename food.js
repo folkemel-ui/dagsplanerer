@@ -233,7 +233,7 @@ function shoppingSection() {
     pantryList(today),
     any && h('div', { class: 'actions' },
       h('button', { type: 'button', 'data-focus': 'placing', 'aria-pressed': String(placing), onclick: () => { placing = !placing; render(); } }, placing ? 'Ferdig' : 'Endre varer'),
-      h('button', { type: 'button', onclick: () => openSettings('food') }, 'Rekkefølge i butikken')));
+      h('button', { type: 'button', onclick: () => { openSettings('shop'); $('#aisle-title').scrollIntoView({ block: 'start' }); } }, 'Rekkefølge i butikken')));
 }
 
 /** Det som holdes utenfor handlelisten, med en knapp for når det er tomt. */
