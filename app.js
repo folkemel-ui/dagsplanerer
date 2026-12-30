@@ -86,19 +86,21 @@ function cleanTodo(t) {
   if (!t || typeof t.text !== 'string' || !t.text.trim() || !isDate(t.date)) return null;
   return { id: typeof t.id === 'string' && t.id ? t.id : newId(), text: t.text.trim(), date: t.date, done: isDate(t.done) ? t.done : '' };
 }
+const cleanTicks = t => (isDate(t?.date) && Array.isArray(t.ids) ? { date: t.date, ids: t.ids.filter(id => typeof id === 'string') } : { date: '', ids: [] });
 function cleanState(raw) {
   const s = raw?.settings ?? {};
   return {
     events: (Array.isArray(raw?.events) ? raw.events : []).map(cleanEvent).filter(Boolean),
     todos: (Array.isArray(raw?.todos) ? raw.todos : []).map(cleanTodo).filter(Boolean),
-    // Hva som er krysset av på huskelisten, bare for én dag om gangen
-    packed: isDate(raw?.packed?.date) && Array.isArray(raw.packed.ids)
-      ? { date: raw.packed.date, ids: raw.packed.ids.filter(id => typeof id === 'string') } : { date: '', ids: [] },
+    // Hva som er krysset av på huskelisten og morgenrutinen, bare for én dag om gangen
+    packed: cleanTicks(raw?.packed),
+    routineDone: cleanTicks(raw?.routineDone),
     settings: {
       theme: ['system', 'light', 'dark'].includes(s.theme) ? s.theme : DEFAULTS.theme,
       weekNumbers: typeof s.weekNumbers === 'boolean' ? s.weekNumbers : DEFAULTS.weekNumbers,
       pay: cleanPay(s.pay),
       travel: cleanTravel(s.travel),
+      routine: cleanRoutine(s.routine),
       checklist: (Array.isArray(s.checklist) ? s.checklist : []).filter(c => c && typeof c.text === 'string' && c.text.trim())
         .map(c => ({ id: typeof c.id === 'string' && c.id ? c.id : newId(), text: c.text.trim() })),
       shiftTitle: typeof s.shiftTitle === 'string' && s.shiftTitle.trim() ? s.shiftTitle : DEFAULTS.shiftTitle,
@@ -150,7 +152,7 @@ function h(tag, props = {}, ...children) {
     else if (k === 'color') el.style.setProperty('--c', `var(--${v})`);
     else el.setAttribute(k, v === true ? '' : v);
   }
-  el.append(...children.flat().filter(c => c != null && c !== false));
+  el.append(...children.flat(Infinity).filter(c => c != null && c !== false));
   return el;
 }
 
@@ -347,11 +349,13 @@ function renderToday() {
   const list = h('ul', { class: 'agenda' });
   let marked = false;
   const mark = () => { list.append(h('li', { class: 'now' }, `Nå ${now}`)); marked = true; };
-  for (const e of events) {
-    if (!marked && !e.allDay && e.start > now) mark();
-    list.append(eventButton(e, iso, true));
+  const items = events.map(e => ({ time: e.allDay ? 0 : at(iso, e.start), el: eventButton(e, iso, true) }))
+    .concat(rhythmItems(iso)).sort((a, b) => a.time - b.time);
+  for (const item of items) {
+    if (!marked && item.time > Date.now()) mark();
+    list.append(item.el);
   }
-  if (!marked && events.some(e => !e.allDay)) mark();
+  if (!marked && items.some(item => item.time > 0)) mark();
 
   $('#today').replaceChildren(
     h('header', { class: 'day-sheet' },
@@ -361,7 +365,7 @@ function renderToday() {
         h('p', {}, fmt(iso, { day: 'numeric', month: 'long', year: 'numeric' })),
         state.settings.weekNumbers && h('p', { class: 'muted' }, `Uke ${weekNumber(iso)}`),
         holiday(iso) && h('p', { class: 'red' }, holiday(iso)))),
-    h('div', {}, nextShiftButton(), travelCard(), events.length ? list : h('div', { class: 'empty' },
+    h('div', {}, nextShiftButton(), travelCard(), items.length ? list : h('div', { class: 'empty' },
       h('p', {}, 'Ingenting er planlagt i dag.'),
       h('button', { type: 'button', onclick: () => { select(iso); showTab('calendar'); } }, 'Åpne kalenderen')),
       checklistSection(iso), todoSection(iso)));
@@ -500,6 +504,8 @@ function renderSettings() {
         choice('duration', [[15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 time'], [90, '1,5 timer'], [120, '2 timer']], Number))),
     h('h2', {}, 'Lønn'),
     paySettings(),
+    h('h2', {}, 'Dagsrytme'),
+    routineSettings(),
     h('h2', {}, 'Huskeliste for vakter'),
     checklistSettings(),
     h('h2', {}, 'Reise til jobb'),

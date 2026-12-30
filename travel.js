@@ -18,6 +18,14 @@ function cleanTravel(t) {
 /* ---------- Hvilken reise er aktuell nå? ---------- */
 const shiftEnd = (e, iso) => (e.endsNext ? at(addDays(iso, 1), e.endsNext) : e.end === '23:59' ? at(addDays(iso, 1), '00:00') : at(iso, e.end));
 /** Hjem fra vakten som pågår (og 90 min etter), ellers til neste vakt den kommende uka. */
+function workJourney(e, iso) {
+  const t = state.settings.travel;
+  return { dir: 'work', shift: at(iso, e.start), from: t.home, to: t.work, before: t.walkHome, after: t.walkWork, early: t.early, shiftEnd: e.end ? shiftEnd(e, iso) : null };
+}
+function homeJourney(end) {
+  const t = state.settings.travel;
+  return { dir: 'home', shift: end, from: t.work, to: t.home, before: t.walkWork, after: t.walkHome };
+}
 function currentJourney(now = Date.now()) {
   const t = state.settings.travel;
   if (!t.home || !t.work) return null;
@@ -25,12 +33,11 @@ function currentJourney(now = Date.now()) {
   for (const iso of [addDays(today, -1), today]) for (const e of state.events.filter(isShift)) {
     if (e.allDay || !e.end || !occursOn(e, iso)) continue;
     const start = at(iso, e.start), end = shiftEnd(e, iso);
-    if (start <= now && now < end + 90 * MIN) return { dir: 'home', shift: end, from: t.work, to: t.home, before: t.walkWork, after: t.walkHome };
+    if (start <= now && now < end + 90 * MIN) return homeJourney(end);
   }
   const next = nextShift(today, clock(now));
   if (!next || next.event.allDay || next.days > 7) return null;
-  return { dir: 'work', shift: at(next.iso, next.event.start), from: t.home, to: t.work, before: t.walkHome, after: t.walkWork, early: t.early,
-    shiftEnd: next.event.end ? shiftEnd(next.event, next.iso) : null };
+  return workJourney(next.event, next.iso);
 }
 const journeyKey = j => [j.dir, j.shift, j.from.id, j.to.id, j.before, j.after, j.early].join('|');
 
@@ -64,14 +71,21 @@ async function fetchTrips(j, searches) {
 }
 
 const reachable = (j, t, now) => t.dep - j.before * MIN >= now - MIN;
+/** Reisene som er aktuelle nå, og den planlagte reisen uavhengig av klokka (til tidslinjen). */
 async function findTrips(j, now = Date.now()) {
   // Første som går: både de du rekker å gå til, og de som går mens du eventuelt er på vei
   const soon = [{ time: now, arriveBy: false }, { time: now + j.before * MIN, arriveBy: false }];
-  if (j.dir === 'home') return fetchTrips(j, now > j.shift ? soon : [{ time: j.shift + j.before * MIN, arriveBy: false }]);
+  const first = trips => trips.reduce((a, b) => (!a || b.arr < a.arr ? b : a), null);
+  if (j.dir === 'home') {
+    if (now > j.shift) return { trips: await fetchTrips(j, soon), plan: null };
+    const trips = await fetchTrips(j, [{ time: j.shift + j.before * MIN, arriveBy: false }]);
+    return { trips, plan: first(trips) };
+  }
   const arrive = j.shift - j.after * MIN;
   const trips = await fetchTrips(j, [{ time: arrive - j.early * MIN, arriveBy: true }, { time: arrive, arriveBy: true }]);
+  const plan = trips.filter(t => t.arr <= arrive - j.early * MIN).at(-1) ?? null;
   // For sent ute til å rekke vakten: vis det første som går
-  return trips.some(t => reachable(j, t, now)) ? trips : fetchTrips(j, soon);
+  return { trips: now > j.shift || trips.some(t => reachable(j, t, now)) ? trips : await fetchTrips(j, soon), plan };
 }
 
 /** Beste reise du rekker å gå til: siste som er framme i god tid, ellers den som er først framme. */
@@ -90,26 +104,33 @@ function pickTrip(j, trips, now = Date.now()) {
 }
 
 /* ---------- Hurtiglager, så siste svar vises uten nett ---------- */
-let travelCache = null;
-try { travelCache = JSON.parse(localStorage.getItem(TRAVEL_KEY)); } catch { /* starter tomt */ }
-let travelBusy = false, travelTried = { key: '', time: 0, failed: false };
+let travelCache = {}; // nøkkel → { time, shift, trips, plan }
+try {
+  travelCache = Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem(TRAVEL_KEY)) ?? {}).filter(([, v]) => Array.isArray(v?.trips)));
+} catch { /* starter tomt */ }
+const travelBusy = new Set(), travelFailed = {};
 
 async function refreshTravel(j) {
-  const key = journeyKey(j), now = Date.now();
-  // Ferske tider tett på reisen, ellers holder det med noen timer
-  const near = Math.abs(j.shift - now) < 3 * 60 * MIN;
-  const age = travelCache?.key === key ? now - travelCache.time : Infinity;
-  if (travelBusy || age < (near ? MIN - 5000 : 6 * 60 * MIN)) return;
-  if (travelTried.key === key && travelTried.failed && now - travelTried.time < MIN - 5000) return;
-  travelBusy = true;
+  const key = journeyKey(j), now = Date.now(), old = travelCache[key];
+  // Ferske tider tett på reisen, ellers holder det med noen timer. En vakt som har startet, trenger ikke ny reise.
+  const near = Math.abs(j.shift - now) < 3 * 60 * MIN && !(j.dir === 'work' && now > j.shift);
+  if (travelBusy.has(key) || (old && now - old.time < (near ? MIN - 5000 : 6 * 60 * MIN)) || now - (travelFailed[key] ?? 0) < MIN - 5000) return;
+  travelBusy.add(key);
   try {
-    const trips = await findTrips(j);
-    travelCache = { key, time: Date.now(), trips };
-    travelTried = { key, time: now, failed: false };
+    const { trips, plan } = await findTrips(j);
+    travelCache[key] = { time: Date.now(), shift: j.shift, trips, plan: plan ?? old?.plan ?? null };
+    travelCache = Object.fromEntries(Object.entries(travelCache).filter(([, v]) => v.shift > now - 36 * 60 * MIN)
+      .sort(([, a], [, b]) => b.time - a.time).slice(0, 8));
+    delete travelFailed[key];
     try { localStorage.setItem(TRAVEL_KEY, JSON.stringify(travelCache)); } catch { /* vises likevel nå */ }
-  } catch { travelTried = { key, time: now, failed: true }; }
-  travelBusy = false;
+  } catch { travelFailed[key] = now; }
+  travelBusy.delete(key);
   refreshToday();
+}
+/** Planlagt avgang for en reise, eller null til den er hentet. */
+function plannedTrip(j) {
+  refreshTravel(j);
+  return travelCache[journeyKey(j)]?.plan ?? null;
 }
 
 /* ---------- Visning ---------- */
@@ -122,12 +143,12 @@ function travelCard() {
   const j = currentJourney();
   if (!j) return null;
   refreshTravel(j);
-  const title = j.dir === 'work' ? 'Reis til jobb' : 'Reis hjem', key = journeyKey(j), failed = travelTried.key === key && travelTried.failed;
+  const title = j.dir === 'work' ? 'Reis til jobb' : 'Reis hjem', key = journeyKey(j), entry = travelCache[key], failed = !!travelFailed[key];
   const wrap = (...children) => h('section', { class: 'travel', 'aria-label': title }, h('small', { class: 'muted' }, title), ...children);
-  if (travelCache?.key !== key) return wrap(h('p', {}, failed ? 'Får ikke kontakt med Entur. Prøver igjen om litt.' : 'Henter avganger …'));
+  if (!entry) return wrap(h('p', {}, failed ? 'Får ikke kontakt med Entur. Prøver igjen om litt.' : 'Henter avganger …'));
 
-  const now = Date.now(), pick = pickTrip(j, travelCache.trips, now);
-  const stale = failed && h('p', { class: 'muted' }, `Uten kontakt med Entur. Tidene ble hentet ${toISO(new Date(travelCache.time)) === todayISO() ? '' : `${fmt(toISO(new Date(travelCache.time)), { day: 'numeric', month: 'long' })} `}kl. ${clock(travelCache.time)}.`);
+  const now = Date.now(), pick = pickTrip(j, entry.trips, now);
+  const stale = failed && h('p', { class: 'muted' }, `Uten kontakt med Entur. Tidene ble hentet ${toISO(new Date(entry.time)) === todayISO() ? '' : `${fmt(toISO(new Date(entry.time)), { day: 'numeric', month: 'long' })} `}kl. ${clock(entry.time)}.`);
   if (!pick) return wrap(h('p', {}, 'Fant ingen avganger som passer.'), stale || '');
 
   const { best, others, underway } = pick, leave = best.dep - j.before * MIN, arrive = best.arr + j.after * MIN;

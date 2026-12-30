@@ -85,6 +85,31 @@ main { max-width: 1120px; margin: 0 auto; padding: calc(24px + env(safe-area-ins
 .next-shift strong { display: block; font-weight: 600; font-variant-numeric: tabular-nums; }
 .next-shift .until { margin-left: auto; flex: none; color: var(--muted); font-size: .9375rem; }
 
+/* Dagsrytme */
+.rhythm { display: grid; grid-template-columns: 5.25rem 1fr; gap: 12px; padding: 4px 17px; }
+.rhythm .time { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.rhythm .what { font-weight: 600; }
+.rhythm small { display: block; font-size: .875rem; color: var(--muted); }
+.rhythm.short small { color: var(--red); }
+.rhythm.past .time, .rhythm.past .what, .routine.past summary span { color: var(--muted); font-weight: 400; }
+.routine { padding-left: calc(5.25rem + 29px); }
+.routine summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-height: 44px; cursor: pointer; }
+.routine summary span { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.routine summary small { font-size: .875rem; color: var(--muted); }
+.routine ul { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.routine li + li { border-top: 1px solid var(--line); }
+.routine label { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px; cursor: pointer; }
+.routine input { flex: none; }
+.routine label small { display: block; font-size: .875rem; color: var(--muted); }
+.routine .done .text { color: var(--muted); text-decoration: line-through; }
+.setting input.fit { width: 150px; }
+.setting.step { flex-wrap: nowrap; gap: 8px; }
+.setting.step > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.setting.step > .unit { flex: none; color: var(--muted); }
+.setting.step > input { flex: 1; width: auto; min-width: 0; }
+.setting.step > input.min { flex: none; width: 58px; }
+.setting.step > button { flex: none; padding: 0 14px; }
+
 /* Reise */
 .travel { margin: -8px 0 20px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
 .travel > small { font-size: .875rem; }
