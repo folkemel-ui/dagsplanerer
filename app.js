@@ -48,8 +48,9 @@ const isRed = iso => parse(iso).getDay() === 0 || !!holiday(iso);
 /* ---------- Lagring ---------- */
 const KEY = 'dagsplanerer.v1';
 const COLORS = { blue: 'Blå', green: 'Grønn', yellow: 'Gul', orange: 'Oransje', plum: 'Plomme', grey: 'Grå' };
+const ACCENTS = { blue: 'Dyp blå', petrol: 'Petrol', forest: 'Skoggrønn', plum: 'Plomme', neutral: 'Nøytral' };
 const REPEATS = ['none', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly'];
-const DEFAULTS = { theme: 'system', weekNumbers: true, duration: 60, shiftTitle: 'Jobb', shiftColor: 'green', calendarView: 'month', listView: 'todos' };
+const DEFAULTS = { theme: 'system', weekNumbers: true, duration: 60, shiftTitle: 'Jobb', shiftColor: 'green', calendarView: 'month', listView: 'todos', accent: 'blue' };
 const RULE_DAYS = { all: 'Alle dager', weekdays: 'Mandag–fredag', saturday: 'Lørdag', red: 'Søn- og helligdag' };
 const isDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && toISO(parse(v)) === v;
 const isTime = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
@@ -102,6 +103,7 @@ function cleanState(raw) {
       weekNumbers: typeof s.weekNumbers === 'boolean' ? s.weekNumbers : DEFAULTS.weekNumbers,
       calendarView: ['month', 'week'].includes(s.calendarView) ? s.calendarView : DEFAULTS.calendarView,
       listView: Object.hasOwn(LIST_VIEWS, s.listView) ? s.listView : DEFAULTS.listView,
+      accent: Object.hasOwn(ACCENTS, s.accent) ? s.accent : DEFAULTS.accent,
       pay: cleanPay(s.pay),
       travel: cleanTravel(s.travel),
       routine: cleanRoutine(s.routine),
@@ -268,14 +270,39 @@ function nextShift(today = todayISO(), now = nowTime()) {
 }
 /** Dagens liste: ugjorte til og med i dag, og det som er krysset av i dag. Andre dager viser sine egne. */
 function todosOn(iso, today = todayISO()) {
-  return state.todos.filter(t => (t.done ? t.done === iso : iso === today ? t.date <= today : iso > today && t.date === iso));
+  return state.todos.filter(t => (t.done ? t.done === iso : iso === today ? t.date <= today : iso > today && t.date === iso))
+    .sort((a, b) => !!a.done - !!b.done); // det som er gjort, legges nederst
 }
 let todoDraft = '', todoDate = '', todoDateOpen = false;
+
+/** Tegner siden på nytt når haken er ferdig tegnet, og lar radene gli til sin nye plass. */
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+let settleTimer;
+function settle() {
+  clearTimeout(settleTimer);
+  settleTimer = setTimeout(() => {
+    if (document.activeElement?.matches('input:not([type=checkbox], [type=radio]), select, textarea')) return settle(); // ikke mist det som skrives
+    const rows = () => [...document.querySelectorAll(`#${tab} li:has(> label input[data-focus])`)].map(li => [li.querySelector('input').dataset.focus, li]);
+    const before = new Map(rows().map(([key, li]) => [key, li.getBoundingClientRect().top]));
+    render();
+    for (const [key, li] of rows()) {
+      const moved = before.has(key) ? before.get(key) - li.getBoundingClientRect().top : 0;
+      if (moved && !calm.matches) li.animate([{ transform: `translateY(${moved}px)` }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+    }
+  }, calm.matches ? 0 : 420);
+}
+/** Ny liste med avkrysninger for dagen. Leses på nytt hver gang, så raske trykk ikke overskriver hverandre. */
+const ticked = (ticks, iso, id, on) => ({ date: iso, ids: (ticks.date === iso ? ticks.ids : []).filter(x => x !== id).concat(on ? id : []) });
 
 function checkRow({ text, note, checked, focus, toggle, remove, action, below }) {
   return h('li', { class: checked && 'done' },
     h('label', {},
-      h('input', { type: 'checkbox', checked, 'data-focus': focus, onchange: ev => { toggle(ev.target.checked); save(); render(); } }),
+      h('input', { type: 'checkbox', checked, 'data-focus': focus, onchange: ev => {
+        toggle(ev.target.checked);
+        save();
+        ev.target.closest('li').classList.toggle('done', ev.target.checked);
+        settle();
+      } }),
       h('span', {}, h('span', { class: 'text' }, text), note && h('small', {}, note))),
     action,
     remove && h('button', { type: 'button', 'aria-label': `Slett ${text}`, title: 'Slett', onclick: remove }, '×'),
@@ -337,7 +364,7 @@ function checklistSection(iso) {
     h('h2', {}, 'Husk til vakten', h('small', {}, left ? `${left} igjen` : 'Alt er med')),
     h('ul', {}, items.map(c => checkRow({
       text: c.text, checked: packed.includes(c.id), focus: `pack-${c.id}`,
-      toggle: on => { state.packed = { date: iso, ids: packed.filter(id => id !== c.id).concat(on ? c.id : []) }; },
+      toggle: on => { state.packed = ticked(state.packed, iso, c.id, on); },
     }))));
 }
 let pastOpen = false;
@@ -369,7 +396,7 @@ function renderToday() {
         h('p', {}, fmt(iso, { day: 'numeric', month: 'long', year: 'numeric' })),
         state.settings.weekNumbers && h('p', { class: 'muted' }, `Uke ${weekNumber(iso)}`),
         holiday(iso) && h('p', { class: 'red' }, holiday(iso)))),
-    h('div', {}, nextUp(items, iso), topCard(), shortNightNotes(), items.length ? list : h('div', { class: 'empty' },
+    h('div', {}, nextUp(items, iso), dayStripe(iso), topCard(), shortNightNotes(), items.length ? list : h('div', { class: 'empty' },
       h('p', {}, 'Ingenting er planlagt i dag.'),
       h('button', { type: 'button', onclick: () => { select(iso); showTab('calendar'); } }, 'Åpne kalenderen')),
       checklistSection(iso), listSummary(iso)));
@@ -529,6 +556,9 @@ function generalSettings() {
   return h('div', { class: 'group' },
     h('label', { class: 'setting' }, h('span', {}, 'Utseende'),
       choice('theme', [['system', 'Følg systemet'], ['light', 'Lyst'], ['dark', 'Mørkt']])),
+    h('fieldset', { class: 'setting colors accents' }, h('legend', {}, 'Hovedfarge'), Object.entries(ACCENTS).map(([key, name]) =>
+      h('label', { class: 'color', color: `accent-${key}`, title: name },
+        h('input', { type: 'radio', name: 'accent', value: key, 'aria-label': name, checked: key === s.accent, onchange: () => set('accent', key) }), h('span')))),
     h('label', { class: 'setting' }, h('span', {}, 'Vis ukenummer'),
       h('input', { type: 'checkbox', checked: s.weekNumbers, onchange: ev => set('weekNumbers', ev.target.checked) })),
     h('label', { class: 'setting' }, h('span', {}, 'Varighet på nye avtaler'),
@@ -572,6 +602,7 @@ async function importFile(ev) {
   change(`Hentet ${next.events.length} ${next.events.length === 1 ? 'avtale' : 'avtaler'}${lost ? `, hoppet over ${lost} med feil` : ''}`, () => { state = next; });
 }
 function applyTheme() {
+  document.documentElement.dataset.accent = state.settings.accent;
   if (state.settings.theme === 'system') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = state.settings.theme;
 }

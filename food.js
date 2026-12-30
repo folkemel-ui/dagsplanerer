@@ -83,7 +83,8 @@ function menuSection() {
 }
 
 function shoppingSection() {
-  const { extra } = state.food, today = todayISO(), items = shoppingItems(), own = extra.filter(x => !x.done || x.done === today);
+  const { extra } = state.food, today = todayISO(), items = shoppingItems().sort((a, b) => a.done - b.done),
+    own = extra.filter(x => !x.done || x.done === today).sort((a, b) => !!a.done - !!b.done);
   const left = items.filter(x => !x.done).length + own.filter(x => !x.done).length, any = items.length + own.length > 0;
   const input = h('input', { type: 'text', maxlength: '100', placeholder: 'Ny vare', 'aria-label': 'Ny vare', autocomplete: 'off', enterkeyhint: 'done',
     value: shoppingDraft, 'data-focus': 'shopping-new', oninput: ev => { shoppingDraft = ev.target.value; } });
@@ -135,7 +136,7 @@ function habitSection(iso) {
         h('tbody', {}, habits.map(x => h('tr', {}, h('th', { scope: 'row' }, x.text, h('small', {}, `${habitCount(x.id, shown)} av ${x.goal}`)),
           shown.map(day => h('td', {}, h('label', {}, h('input', { type: 'checkbox', checked: habitDone(x.id, day), disabled: day > iso,
             'aria-label': `${x.text} ${fmt(day, { weekday: 'long', day: 'numeric', month: 'long' })}`, 'data-focus': `habit-${x.id}-${day}`,
-            onchange: ev => { setHabit(x.id, day, ev.target.checked); save(); render(); } })))))))),
+            onchange: ev => { setHabit(x.id, day, ev.target.checked); save(); settle(); } })))))))),
       h('button', { type: 'button', 'data-focus': 'habit-shift', onclick: () => { habitsLastWeek = !habitsLastWeek; render(); } }, habitsLastWeek ? 'Vis denne uka' : 'Vis forrige uke'),
       h('button', { type: 'button', onclick: () => openSettings('habits') }, 'Endre vaner')));
 }

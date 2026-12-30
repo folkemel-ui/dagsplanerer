@@ -22,6 +22,48 @@ function nextUp(items, iso, now = Date.now()) {
     (soon || next.note) && h('small', {}, [soon && `Kl. ${approxClock(next)}`, next.note].filter(Boolean).join(', ')));
 }
 
+/* ---------- Dagen som en stripe ---------- */
+/** Dagen fra midnatt til midnatt som felt { kind, from, to }. Senere felt ligger oppå tidligere. */
+function dayParts(iso) {
+  const r = state.settings.routine, before = addDays(iso, -1), from = at(iso, '00:00'), to = at(addDays(iso, 1), '00:00'), parts = [];
+  const add = (kind, start, end, extra) => {
+    const a = Math.max(start, from), b = Math.min(end, to);
+    if (b > a) parts.push({ kind, from: a, to: b, ...extra });
+  };
+  if (r.on) {
+    const m = morningPlan(iso), e = eveningPlan(iso), late = eveningPlan(before, true);
+    if (m.nightHome) add('sleep', m.nightHome.time, m.wake); else add('sleep', late.bed ?? from, m.wake);
+    if (late.bed) add('routine', late.start, late.bed);
+    add('routine', m.wake, m.end);
+    if (e.bed) { add('routine', e.start, e.bed); add('sleep', e.bed, to); }
+  }
+  for (const day of [before, iso]) for (const e of eventsOn(day)) {
+    if (e.allDay) continue;
+    const start = at(day, e.start), end = e.end ? shiftEnd(e, day) : start + 60 * MIN;
+    if (isShift(e) && hasTravel()) {
+      add('travel', leaveFor(e, day, true).time, start);
+      if (e.end) add('travel', end, homeAfter(end, true).time);
+    }
+    add(isShift(e) ? 'work' : 'event', start, end, { color: e.color, title: e.title });
+  }
+  return parts;
+}
+const PART_NAMES = { sleep: 'Søvn', routine: 'Rutiner', travel: 'Reise', work: 'Jobb' };
+function dayStripe(iso, now = Date.now()) {
+  const parts = dayParts(iso);
+  if (!parts.length) return null;
+  const from = at(iso, '00:00'), length = at(addDays(iso, 1), '00:00') - from, percent = ms => `${((ms - from) / length * 100).toFixed(2)}%`;
+  const legend = new Map(parts.map(p => [p.kind === 'event' ? p.title : PART_NAMES[p.kind], p]));
+  const swatch = p => ({ class: `swatch p-${p.kind}`, color: p.color });
+  const label = parts.toSorted((a, b) => a.from - b.from).map(p => `${p.title ?? PART_NAMES[p.kind]} ${clock(p.from)} til ${clock(p.to)}`).join(', ');
+  return h('div', { class: 'day-stripe' },
+    h('div', { class: 'stripe', role: 'img', 'aria-label': `Dagen: ${label}` },
+      parts.map(p => h('span', { class: `part p-${p.kind}`, style: `left:${percent(p.from)};width:${((p.to - p.from) / length * 100).toFixed(2)}%`, color: p.color })),
+      h('span', { class: 'stripe-now', style: `left:${percent(now)}` })),
+    h('div', { class: 'stripe-hours', 'aria-hidden': 'true' }, ['06', '12', '18'].map(t => h('span', { style: `left:${percent(at(iso, `${t}:00`))}` }, t))),
+    h('ul', { class: 'stripe-legend', 'aria-hidden': 'true' }, [...legend].map(([name, p]) => h('li', {}, h('span', swatch(p)), name))));
+}
+
 /* ---------- Toppkortet på I dag ---------- */
 const openDay = iso => { select(iso); showTab('calendar'); };
 const cardLink = (focus, iso, small, title, aside) => h('button', { type: 'button', class: 'card-link', 'data-focus': focus, onclick: () => openDay(iso) },
