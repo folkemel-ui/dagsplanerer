@@ -1,12 +1,13 @@
 'use strict';
 /* Fane 3: Innstillinger. */
 let settingsPage = '';
+/** Gruppene i menyen: farge, og sidene med ikonene sine. */
 const SETTINGS_GROUPS = {
-  Jobb: ['pay', 'checklist', 'travel'],
-  Hverdag: ['routine', 'steps', 'habits'],
-  Hjem: ['chores', 'birthdays', 'packing'],
-  Mat: ['food', 'shop', 'meals'],
-  App: ['calendar', 'general', 'data'],
+  Jobb: ['green', { pay: 'loenn', checklist: 'huskeliste', travel: 'bane' }],
+  Hverdag: ['blue', { routine: 'staa-opp', steps: 'morgenrutine', habits: 'vaner' }],
+  Hjem: ['plum', { chores: 'husarbeid', birthdays: 'gave', packing: 'koffert' }],
+  Mat: ['orange', { food: 'maaltid', shop: 'handlekurv', meals: 'klokke' }],
+  App: ['grey', { calendar: 'varsel', general: 'utseende', data: 'kopi' }],
 };
 function openSettings(page) { settingsPage = page; showTab('settings'); }
 /** Sidene i Innstillinger: tittel, kort status til menyen, og innhold. */
@@ -38,9 +39,9 @@ function renderSettings() {
     h('button', { type: 'button', class: 'back', onclick: () => { const from = settingsPage; openSettings(''); const row = $(`[data-page="${from}"]`); row.scrollIntoView({ block: 'center' }); row.focus({ preventScroll: true }); } }, '‹ Innstillinger'),
     h('h1', {}, page[0]), ...[page[2]()].flat().filter(Boolean));
   $('#settings').replaceChildren(h('h1', {}, 'Innstillinger'),
-    ...Object.entries(SETTINGS_GROUPS).flatMap(([name, keys]) => [h('h2', {}, name), h('ul', { class: 'link-list' }, keys.map(key => {
+    ...Object.entries(SETTINGS_GROUPS).flatMap(([name, [color, items]]) => [h('h2', {}, name), h('ul', { class: 'link-list', color }, Object.entries(items).map(([key, image]) => {
       const [title, status] = pages[key];
-      return h('li', {}, h('button', { type: 'button', 'data-page': key, onclick: () => openSettings(key) }, h('span', {}, h('strong', {}, title), h('small', {}, status)), h('span', { class: 'until', 'aria-hidden': 'true' }, '›')));
+      return h('li', {}, h('button', { type: 'button', 'data-page': key, onclick: () => openSettings(key) }, h('span', { class: 'tile' }, icon(image)), h('span', {}, h('strong', {}, title), h('small', {}, status)), h('span', { class: 'until', 'aria-hidden': 'true' }, '›')));
     }))]));
 }
 function checklistSettings() {

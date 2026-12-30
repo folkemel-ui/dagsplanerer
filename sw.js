@@ -3,10 +3,10 @@
 // og tas først i bruk når alt er på plass. Kontrollsummene fylles inn av versjon.sh.
 const FILES = {
   './': 'sha256-SaMDj9WlejN3c87mcdHPoSxpZxWBsgv0MLLcrtA5qJ8=',
-  'style.css': 'sha256-bLMlOL3flWGRUSqRl75Ld2nYcp3RVFKJ9Bn+YVzTsaM=',
+  'style.css': 'sha256-/aOZEifAlORrghWHWgxAGQGHd20svbRS77q3erLjsE8=',
   'dates.js': 'sha256-DVLLlXDrZ6e4b1hSg3QJ/zNANQL/Whajoc/p71a2Z3Q=',
   'ui.js': 'sha256-uZ0BexP+itW5oUz9i15MDFQXchD1zAejLjFzpV1nbgI=',
-  'icons.js': 'sha256-hnHmcSP9CwIdLHUC+pOBLx72Vuh2Dzn+Covyu1ciCF0=',
+  'icons.js': 'sha256-Vlt13B+0/TJrIaGARCVuHjLWYscp59+TH3wPixSR+nc=',
   'tegninger.js': 'sha256-orf1PZ0PHRNBPqtf9k44DeKdYIEymcLm88SH27SIseM=',
   'scan.js': 'sha256-sxdN3qDJX8ACRnTm0eQBXkky9v1WDc1KXXEe0qgJzOA=',
   'travel.js': 'sha256-GCdTQbaNZC3Wh1VzqI3n81NsLE96uOwWL3CBfUU5BTY=',
@@ -26,13 +26,13 @@ const FILES = {
   'pay.js': 'sha256-6aww6bfYK2fmdVpIpbCUYH869A9qjIJxht6kFd/lJO0=',
   'backup.js': 'sha256-MsQzlgUIVldzWD2RhqxQsqmuyf4XFzTXtSz+qmqkofA=',
   'state.js': 'sha256-c40q8ozgYcjda9PhRKF7t0PCYqgV6+Zbrk4tprMZrfU=',
-  'settings.js': 'sha256-DNCthD34THBKnBOZocMa0DbYDk9JkVFvzlfbwn9K3j0=',
+  'settings.js': 'sha256-KA1pAnjfm88csKtE+Yq0i/4nOhL7HrUPf18zHSSz/ZA=',
   'editor.js': 'sha256-3qnVoXQQIsuPu4S6mDEGzwzFCbmoMWbnnpBiI2dPOJg=',
   'app.js': 'sha256-Rmc1vDNTRB9uvQW7NVYL4BS2FrCMr/EFfgwYZ8j1WqQ=',
   'manifest.webmanifest': 'sha256-pZ4VDNafZgO1My2CxCU4H0HTKs34ZWS9pbb7WzyRPhY=',
   'icons/icon-192.png': 'sha256-RTBQi/XfRep+y1f0paDj6Nb6S4XCAPI8UAOMz3qLfOo=',
 };
-const CACHE = 'dagsplanerer-86d5c60a6ad2';
+const CACHE = 'dagsplanerer-40996ebbc980';
 
 self.addEventListener('install', e => {
   // Stemmer ikke én av filene, avbrytes alt, og nettleseren prøver igjen neste gang

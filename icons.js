@@ -1,5 +1,5 @@
 'use strict';
-/* Egne ikoner, tegnet i Illustrator-prosjektet. 24 × 24, strek i tekstfargen og høyst én aksentfarge. */
+/* Egne ikoner, de fleste tegnet i Illustrator-prosjektet. 24 × 24, strek i tekstfargen og høyst én aksentfarge. */
 const ICONS = {
   'klart-dag': '<path stroke="var(--yellow)" d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1.1 1.1M17.3 17.3l1.1 1.1M5.6 18.4l1.1-1.1M17.3 6.7l1.1-1.1M8 12a4 4 0 0 0 8 0 4 4 0 0 0-8 0z"/>',
   'klart-natt': '<path stroke="var(--yellow)" d="M20 14.5A8.5 8.5 0 1 1 9.5 4 7.5 7.5 0 0 0 20 14.5zM17 6h.01"/>',
@@ -25,6 +25,18 @@ const ICONS = {
   'matpakke': '<path stroke="var(--green)" d="M15 12a3 3.4 0 1 1 4.5 0M17.2 6.4c0-1.6.6-2.6 1.8-3.1"/><path d="M3 12h18v6a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18zM5.5 12V8.6A2.9 2.9 0 0 1 7 3.5h2.5A2.9 2.9 0 0 1 11 8.6V12"/>',
   'morgenrutine': '<path d="M4 21V7a4 4 0 0 1 8.5 0v1M7.5 12.5a5 4.5 0 0 1 10 0z"/><path stroke="var(--blue)" d="M8.5 16l-.4 1M12.5 16v1M16.5 16l.4 1M7.4 20l-.4 1M12.5 20v1M17.6 20l.4 1"/>',
   'staa-opp': '<path stroke="var(--yellow)" d="M7.5 18a4.5 4.5 0 0 1 9 0M5.4 11.4l-1-1M18.6 11.4l1-1"/><path d="M3 18h18M12 9.5V3.5M9.2 6.3L12 3.5l2.8 2.8"/>',
+  // Til menyen i Innstillinger. De får fargen til gruppen
+  'loenn': '<path d="M4 7.5h14.5a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2H5.5a2.5 2.5 0 0 1-2.5-2.5V6.5A2.5 2.5 0 0 1 5.5 4H17v3.5M16.5 13.8h.01"/>',
+  'huskeliste': '<path d="M3.5 6.5L5 8l2.8-3M3.5 12.7l1.5 1.5 2.8-3M3.5 18.9l1.5 1.5 2.8-3M12 6.5h8.5M12 12.7h8.5M12 18.9h8.5"/>',
+  'vaner': '<path d="M4 11a8 8 0 0 1 14-4.3L20 9M20 4.5V9h-4.5M20 13a8 8 0 0 1-14 4.3L4 15M4 19.5V15h4.5"/>',
+  'husarbeid': '<path d="M12 3v8M8.5 11h7a2 2 0 0 1 2 2v1.5h-11V13a2 2 0 0 1 2-2zM6.5 14.5L5 21h14l-1.5-6.5M9.7 17.5V21M14.3 17.5V21"/>',
+  'gave': '<path d="M3.5 8h17v4h-17zM5 12v8.5h14V12M12 8v12.5M12 8C10 8 7.5 7.3 7.5 5.2 7.5 2.6 11.3 2.8 12 8zM12 8c2 0 4.5-.7 4.5-2.8C16.5 2.6 12.7 2.8 12 8z"/>',
+  'koffert': '<path d="M6 7.5h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM9 7.5V5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5v2.5M9 11v5M15 11v5M7.5 19.5V21M16.5 19.5V21"/>',
+  'handlekurv': '<path d="M3 4h2.3l2.4 11h10.5l2.3-8H6M9 19.5h.01M17 19.5h.01"/>',
+  'klokke': '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.3 2"/>',
+  'varsel': '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 21h4M12 5V3"/>',
+  'utseende': '<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.5 0 2-1 1.7-2.2-.4-1.6.6-2.8 2.2-2.8h2A2.6 2.6 0 0 0 20.5 13c0-5.3-3.8-9.5-8.5-9.5zM7.8 12.5h.01M10 8.3h.01M14.8 8.3h.01"/>',
+  'kopi': '<path d="M12 3.5v10.5M8 10.2l4 4 4-4M4 15.5V18a2.5 2.5 0 0 0 2.5 2.5h11A2.5 2.5 0 0 0 20 18v-2.5"/>',
 };
 const iconTemplate = document.createElement('template');
 /** Pynt ved siden av teksten, så skjermlesere hopper over det. */
