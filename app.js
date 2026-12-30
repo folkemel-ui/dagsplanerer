@@ -100,6 +100,8 @@ function cleanState(raw) {
     packed: cleanTicks(raw?.packed),
     routineDone: cleanTicks(raw?.routineDone),
     learn: cleanLearn(raw?.learn),
+    chores: cleanChores(raw?.chores),
+    calendar: cleanCalendar(raw?.calendar),
     food: cleanFood(raw?.food),
     habitLog: cleanHabitLog(raw?.habitLog),
     settings: {
@@ -323,7 +325,7 @@ function finishTodo(t, on) {
 /** «Kl. 10:00, 30 min». Klokkeslettet gjelder bare dagen det ble satt for. */
 const todoWhen = t => (t.done ? '' : [t.time && t.date >= todayISO() && `kl. ${t.time}`, t.minutes > 0 && remaining(t.minutes)].filter(Boolean).join(', '));
 const todoRow = (t, note) => checkRow({
-  text: t.text, note: note || todoWhen(t) ? capital([note, todoWhen(t)].filter(Boolean).join(', ')) : null, checked: !!t.done, focus: `todo-${t.id}`, action: todoMenuButton(t), below: todoMenu(t) || stuckNote(t),
+  text: t.text, note: capital([note, choreOf(t) && 'Husarbeid', todoWhen(t)].filter(Boolean).join(', ')) || null, checked: !!t.done, focus: `todo-${t.id}`, action: todoMenuButton(t), below: todoMenu(t) || stuckNote(t),
   toggle: on => finishTodo(t, on),
 });
 /** Skjema for nytt gjøremål. Uten fast dag får man velge dato. */
@@ -410,7 +412,7 @@ function renderToday() {
         h('p', {}, fmt(iso, { day: 'numeric', month: 'long', year: 'numeric' })),
         state.settings.weekNumbers && h('p', { class: 'muted' }, `Uke ${weekNumber(iso)}`),
         holiday(iso) && h('p', { class: 'red' }, holiday(iso)))),
-    h('div', {}, greeting(iso), nextUp(items, iso), dayStripe(iso), topCard(), weekReview(iso, now), learnNote(), shortNightNotes(), items.length ? list : h('div', { class: 'empty' }, picture('fri-dag'),
+    h('div', {}, greeting(iso), nextUp(items, iso), dayStripe(iso), topCard(), weekReview(iso, now), calendarNote(), learnNote(), shortNightNotes(), items.length ? list : h('div', { class: 'empty' }, picture('fri-dag'),
       h('p', {}, 'Ingenting er planlagt i dag.'),
       h('button', { type: 'button', onclick: () => { select(iso); showTab('calendar'); } }, 'Åpne kalenderen')),
       checklistSection(iso), listSummary(iso)));
@@ -547,10 +549,11 @@ function settingsPages() {
     food: ['Mat', `${count(state.food.dishes.length, 'rett', 'retter')}, ${count(r.meals.length, 'måltid', 'måltider').toLowerCase()} i tidslinjen`,
       () => [h('h2', {}, 'Retter'), foodSettings(), h('h2', {}, 'Har hjemme'), pantrySettings(), h('h2', {}, 'Matbudsjett'), budgetSettings(), h('h2', {}, 'Rekkefølge i butikken'), aisleSettings(), h('h2', {}, 'Måltider'), mealEditor()]],
     habits: ['Vaner', count(s.habits.length, 'vane', 'vaner'), habitSettings],
+    chores: ['Husarbeid', state.chores.length ? `${state.chores.length} på rundgang` : 'Ikke satt opp', choreSettings],
     travel: ['Reise til jobb', home && work ? `${home.name} til ${work.name}` : 'Ikke satt opp', travelSettings],
     pay: ['Lønn', s.pay.rate > 0 ? `${s.pay.rate.toLocaleString('nb-NO')} kr i timen` : 'Timesats mangler', paySettings],
     checklist: ['Huskeliste for vakter', count(s.checklist.length, 'ting', 'ting'), checklistSettings],
-    calendar: ['Varsler på iPhone', 'Prøve med én avtale', calendarSettings],
+    calendar: ['Varsler på iPhone', calendarStale() ? 'Bør oppdateres' : state.calendar.until ? 'Oppdatert' : 'Ikke satt opp', calendarSettings],
     general: ['Utseende og kalender', { system: 'Følger systemet', light: 'Lyst', dark: 'Mørkt' }[s.theme], generalSettings],
     data: ['Data', 'Sikkerhetskopi og sletting', dataSettings],
   };
@@ -848,6 +851,7 @@ importForm.addEventListener('submit', ev => {
 
 /* ---------- Oppstart ---------- */
 function render() {
+  if (planChores()) save();
   applyTheme();
   ({ today: renderToday, lists: renderLists, calendar: renderCalendar, settings: renderSettings })[tab]();
   colorStatusBar();

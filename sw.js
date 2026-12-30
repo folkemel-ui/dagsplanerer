@@ -2,8 +2,8 @@
 // Appen brukes alltid i én hel versjon. En ny versjon lastes ned ved siden av, kontrolleres fil for fil,
 // og tas først i bruk når alt er på plass. Kontrollsummene fylles inn av versjon.sh.
 const FILES = {
-  './': 'sha256-lTveeUmbbmn5Vz6DWOaJsfM5Mc8jDs6rXwr4VCXyW84=',
-  'style.css': 'sha256-DiKHfPIdhFjBu2R0eP3b8v3gj65TK/+AAMfAQD9eGyE=',
+  './': 'sha256-eq+cyONuvfOPfLmQkq7UyqDailcT472ePSXBqgUuld8=',
+  'style.css': 'sha256-UnhK9r+fmvZX2l7tthZOSXSANPz6dtgGsJvgpZma6HY=',
   'icons.js': 'sha256-hnHmcSP9CwIdLHUC+pOBLx72Vuh2Dzn+Covyu1ciCF0=',
   'tegninger.js': 'sha256-orf1PZ0PHRNBPqtf9k44DeKdYIEymcLm88SH27SIseM=',
   'scan.js': 'sha256-sxdN3qDJX8ACRnTm0eQBXkky9v1WDc1KXXEe0qgJzOA=',
@@ -13,14 +13,15 @@ const FILES = {
   'food.js': 'sha256-IC+kwytGiv4aNPGVxW1uif5H228FdtW7LVKI/xFE44k=',
   'meals.js': 'sha256-MYuuDEXI6cEeDtbYS4fe6DHXCQl53uybbLXUQEvs1QA=',
   'plan.js': 'sha256-tHye/0jWDoqHoFZNqCwgCcVnyGIPSYpQclEto6Zj0s0=',
-  'smart.js': 'sha256-cT+WbApVvFddA7WeVubvpzVoPjWzaFnCn0xtU/j1/2E=',
+  'smart.js': 'sha256-YVL/Wh0QKAmBVfzlIOzOLkB1CRi5NfjNDHIfq7MOsZw=',
   'learn.js': 'sha256-glOzWvVYyMXZnsbhaYBp05VIsBQQ9GLKbbtS92LhPgk=',
-  'calendar.js': 'sha256-JjAvvh12AeZ55jUjOvLen5mIngKjX0r7NvidJ0bbHiw=',
-  'app.js': 'sha256-4zl92hVtzKIPFtciq6UrE9gp+6IE0y4owyx/TkEWzYY=',
+  'calendar.js': 'sha256-EKtoS1BQJdVW9wRLMtz8AuR8k+mR/Xga0LGkxUXX07c=',
+  'chores.js': 'sha256-iVS+Prdo03Ksud5kGnPr3pqPc2A65tldu/X5VIUWqeA=',
+  'app.js': 'sha256-pJcPnpv84+usZ8zVpv5p3O4Z5OOd+S+Eof1JJBoWzzw=',
   'manifest.webmanifest': 'sha256-pZ4VDNafZgO1My2CxCU4H0HTKs34ZWS9pbb7WzyRPhY=',
   'icons/icon-192.png': 'sha256-RTBQi/XfRep+y1f0paDj6Nb6S4XCAPI8UAOMz3qLfOo=',
 };
-const CACHE = 'dagsplanerer-2e6573579264';
+const CACHE = 'dagsplanerer-a1cf49c0f61f';
 
 self.addEventListener('install', e => {
   // Stemmer ikke én av filene, avbrytes alt, og nettleseren prøver igjen neste gang

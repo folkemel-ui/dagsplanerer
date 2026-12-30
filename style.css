@@ -301,6 +301,11 @@ li.done .text { color: var(--muted); text-decoration-color: currentColor; }
 .sums dt { flex: none; width: 6.5rem; color: var(--muted); }
 .sums dd { margin: 0; }
 .sums small { display: block; font-size: .875rem; }
+.setting.chore { flex-wrap: wrap; }
+.chore > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.setting.chore .pair { flex: 1 1 100%; min-width: 0; max-width: 100%; }
+.setting.chore .pair select, .setting.chore-new select { flex: 1 1 0; min-width: 0; width: 0; max-width: none; }
+.setting.chore-new input, .setting.chore-new button { flex: 1 1 100%; }
 .setting.guide { display: block; margin: 0; padding-left: 2.4em; }
 .guide li { padding: 5px 0; }
 .todos .stock { justify-content: space-between; gap: 12px; padding: 8px 12px 8px 16px; }

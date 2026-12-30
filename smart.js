@@ -47,7 +47,7 @@ function clashText(event, today = todayISO()) {
   const more = days.length - 1;
   return `${capital(fmt(days[0].iso, { weekday: 'long', day: 'numeric', month: 'long' }))}: ${days[0].text}.${more ? ` Det krasjer også ${more} ${more === 1 ? 'dag' : 'dager'} til de neste ukene.` : ''}`;
 }
-const capital = text => text[0].toUpperCase() + text.slice(1);
+const capital = text => text && text[0].toUpperCase() + text.slice(1);
 
 /* ---------- Ukeoppsummering på søndag ---------- */
 const listed = words => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} og ${words.at(-1)}`);
