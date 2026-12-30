@@ -909,7 +909,22 @@ addEventListener('storage', ev => { if (ev.key === KEY) { state = load(); render
 showTab('today');
 
 // Frakoblet bruk og varig lagring når appen kjører fra nett (ikke når filen åpnes direkte)
-if (location.protocol.startsWith('http') && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+// På utviklingsmaskinen brukes filene direkte, unntatt med ?sw i adressen
+if (location.protocol.startsWith('http') && 'serviceWorker' in navigator && (location.hostname !== 'localhost' || location.search === '?sw')) {
+  const worker = navigator.serviceWorker, updating = !!worker.controller;
+  let ready = false;
+  const takeOver = w => { const go = () => { if (w.state === 'installed') w.postMessage('ta-over'); }; go(); w.addEventListener('statechange', go); };
+  const start = () => worker.register('sw.js').then(reg => {
+    for (const w of [reg.waiting, reg.installing]) if (w) takeOver(w);
+    reg.addEventListener('updatefound', () => takeOver(reg.installing));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {});
+  if (document.readyState === 'complete') start(); else addEventListener('load', start);
+  worker.addEventListener('controllerchange', () => { ready = updating; });
+  // Den nye versjonen vises neste gang du kommer tilbake til appen, men ikke midt i noe du skriver
+  document.addEventListener('visibilitychange', () => {
+    const busy = document.querySelector('dialog[open]') || [...document.querySelectorAll('main input[type=text]')].some(x => x.dataset.focus && x.value);
+    if (ready && !document.hidden && !busy) location.reload();
+  });
   navigator.storage?.persist?.().catch(() => {});
 }

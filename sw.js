@@ -1,24 +1,43 @@
 'use strict';
-// Henter nyeste versjon fra nett, og bruker den lagrede kopien når nettet mangler eller er tregt.
-const CACHE = 'dagsplanerer-app';
-const FILES = ['./', 'style.css', 'app.js', 'icons.js', 'tegninger.js', 'scan.js', 'travel.js', 'weather.js', 'routine.js', 'food.js', 'meals.js', 'plan.js', 'smart.js', 'learn.js', 'manifest.webmanifest', 'icons/icon-192.png'];
+// Appen brukes alltid i én hel versjon. En ny versjon lastes ned ved siden av, kontrolleres fil for fil,
+// og tas først i bruk når alt er på plass. Kontrollsummene fylles inn av versjon.sh.
+const FILES = {
+  './': 'sha256-3v0WFlOTU5irthvu734HXNMcdttnWyfrLZmJLWDnTC8=',
+  'style.css': 'sha256-Y9Ze71x38qxoVcCYT5I/cm+SyurPjslViPWcXeT6+58=',
+  'icons.js': 'sha256-hnHmcSP9CwIdLHUC+pOBLx72Vuh2Dzn+Covyu1ciCF0=',
+  'tegninger.js': 'sha256-orf1PZ0PHRNBPqtf9k44DeKdYIEymcLm88SH27SIseM=',
+  'scan.js': 'sha256-sxdN3qDJX8ACRnTm0eQBXkky9v1WDc1KXXEe0qgJzOA=',
+  'travel.js': 'sha256-3apb/2ZHsus94pNgIhtlD+aiiZPEwydgC1dHUKpW7Fc=',
+  'weather.js': 'sha256-0eZrhXPjhKlUNgl4LVlfUD9YUaPDn+bdP0OfI7xdpeg=',
+  'routine.js': 'sha256-a5GgNLuO4WG5L1fXQ/bk/KzaBbNykyR8G3+0/wgzb/A=',
+  'food.js': 'sha256-IC+kwytGiv4aNPGVxW1uif5H228FdtW7LVKI/xFE44k=',
+  'meals.js': 'sha256-MYuuDEXI6cEeDtbYS4fe6DHXCQl53uybbLXUQEvs1QA=',
+  'plan.js': 'sha256-tHye/0jWDoqHoFZNqCwgCcVnyGIPSYpQclEto6Zj0s0=',
+  'smart.js': 'sha256-cT+WbApVvFddA7WeVubvpzVoPjWzaFnCn0xtU/j1/2E=',
+  'learn.js': 'sha256-glOzWvVYyMXZnsbhaYBp05VIsBQQ9GLKbbtS92LhPgk=',
+  'app.js': 'sha256-HHm4mD5LnA50jqPzHM0R83cszFeGbDdu8KAiTaSsLZ8=',
+  'manifest.webmanifest': 'sha256-pZ4VDNafZgO1My2CxCU4H0HTKs34ZWS9pbb7WzyRPhY=',
+  'icons/icon-192.png': 'sha256-RTBQi/XfRep+y1f0paDj6Nb6S4XCAPI8UAOMz3qLfOo=',
+};
+const CACHE = 'dagsplanerer-877785796bbf';
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE)
-    .then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))
-    .then(() => self.skipWaiting()));
+  // Stemmer ikke én av filene, avbrytes alt, og nettleseren prøver igjen neste gang
+  e.waitUntil(Promise.all(Object.entries(FILES).map(async ([f, sum]) => {
+    const res = await fetch(f, { cache: 'reload', integrity: sum });
+    if (!res.ok) throw new Error(f);
+    // «no-store», så nettleseren ikke gjenbruker filen fra minnet etter et versjonsbytte
+    return [f, new Response(await res.blob(), { headers: { 'Content-Type': res.headers.get('Content-Type') ?? '', 'Cache-Control': 'no-store' } })];
+  })).then(async files => { const c = await caches.open(CACHE); await Promise.all(files.map(([f, res]) => c.put(f, res))); }));
 });
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+// Siden sier fra når den er ferdig lastet, så filer fra to versjoner aldri havner i samme innlasting
+self.addEventListener('message', e => { if (e.data === 'ta-over') self.skipWaiting(); });
+self.addEventListener('activate', e => e.waitUntil(caches.keys()
+  .then(keys => Promise.all(keys.filter(k => k.startsWith('dagsplanerer-') && k !== CACHE).map(k => caches.delete(k))))
+  .then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || !e.request.url.startsWith(self.registration.scope)) return;
-  const cached = async () => (await caches.match(e.request, { ignoreSearch: true }))
-    ?? (e.request.mode === 'navigate' ? caches.match('./') : undefined);
-  const network = fetch(e.request, { cache: 'no-cache' }).then(async res => {
-    if (res.ok) await (await caches.open(CACHE)).put(e.request, res.clone());
-    return res;
-  });
-  e.waitUntil(network.catch(() => {}));
-  const slow = new Promise(resolve => setTimeout(resolve, 3000)).then(cached);
-  e.respondWith(Promise.race([network, slow.then(r => r ?? network)])
-    .catch(async () => (await cached()) ?? Response.error()));
+  e.respondWith(caches.open(CACHE)
+    .then(c => c.match(e.request.mode === 'navigate' ? './' : e.request, { ignoreSearch: true }))
+    .then(hit => hit ?? fetch(e.request)));
 });
