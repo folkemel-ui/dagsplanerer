@@ -829,7 +829,17 @@ importForm.addEventListener('submit', ev => {
 function render() {
   applyTheme();
   ({ today: renderToday, lists: renderLists, calendar: renderCalendar, settings: renderSettings })[tab]();
+  colorStatusBar();
 }
+/** Feltet bak klokka og batteriet på telefonen får samme farge som det øverste på siden. */
+function colorStatusBar() {
+  const scene = tab === 'today' && !wide.matches && document.querySelector('.scene');
+  const color = getComputedStyle(scene || document.body).backgroundColor;
+  document.documentElement.style.backgroundColor = color;
+  for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.content = color;
+}
+const wide = matchMedia('(min-width: 800px)');
+for (const query of [wide, matchMedia('(prefers-color-scheme: dark)')]) query.addEventListener('change', colorStatusBar);
 /** Lar noe som nettopp ble åpnet, komme mykt inn. */
 function appear(el) {
   if (el && !calm.matches) el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' });
