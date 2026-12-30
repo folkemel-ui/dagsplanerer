@@ -1,133 +1,278 @@
 'use strict';
-/* Dagsrytme: når du må opp, morgenrutinen, når du bør legge deg, og alt samlet i en tidslinje. */
+/* Dagsrytme: morgen- og kveldsrutine, måltider, ledig tid og leggetid, samlet i en tidslinje. */
+const DAY_TYPES = { early: 'Tidligvakt', late: 'Senvakt', free: 'Fridag' };
+const MEAL_ANCHORS = { clock: 'Fast klokkeslett', leave: 'Før du går', shift: 'Ut i vakten', home: 'Etter at du er hjemme' };
+const isMinutes = (n, max = 240) => Number.isInteger(n) && n >= 0 && n <= max;
+
+const cleanSteps = list => (Array.isArray(list) ? list : [])
+  .filter(s => s && typeof s.text === 'string' && s.text.trim() && isMinutes(s.minutes))
+  .map(s => ({ id: typeof s.id === 'string' && s.id ? s.id : newId(), text: s.text.trim(), minutes: s.minutes }));
+const cleanMeals = list => (Array.isArray(list) ? list : [])
+  .filter(m => m && typeof m.text === 'string' && m.text.trim())
+  .map(m => ({
+    id: typeof m.id === 'string' && m.id ? m.id : newId(), text: m.text.trim(),
+    days: m.days === 'all' || Object.hasOwn(DAY_TYPES, m.days) ? m.days : 'all',
+    anchor: Object.hasOwn(MEAL_ANCHORS, m.anchor) ? m.anchor : 'clock',
+    time: isTime(m.time) ? m.time : '17:00', minutes: isMinutes(m.minutes, 720) ? m.minutes : 60,
+  }));
 const cleanRoutine = r => ({
   on: r?.on === true,
   wake: isTime(r?.wake) ? r.wake : '09:00', // når ingenting krever at du står opp før
-  sleep: Number.isInteger(r?.sleep) && r.sleep >= 240 && r.sleep <= 720 ? r.sleep : 480,
-  steps: (Array.isArray(r?.steps) ? r.steps : [{ text: 'Dusj', minutes: 15 }, { text: 'Frokost', minutes: 20 }, { text: 'Pakke og kle på meg', minutes: 10 }])
-    .filter(s => s && typeof s.text === 'string' && s.text.trim() && Number.isInteger(s.minutes) && s.minutes >= 0 && s.minutes <= 240)
-    .map(s => ({ id: typeof s.id === 'string' && s.id ? s.id : newId(), text: s.text.trim(), minutes: s.minutes })),
+  sleep: isMinutes(r?.sleep, 720) && r.sleep >= 240 ? r.sleep : 480,
+  steps: cleanSteps(r?.steps ?? [{ text: 'Dusj', minutes: 15 }, { text: 'Frokost', minutes: 20 }, { text: 'Pakke og kle på meg', minutes: 10 }]),
+  split: r?.split === true, // egne morgenrutiner for hver type dag
+  lateFrom: isTime(r?.lateFrom) ? r.lateFrom : '12:00',
+  early: cleanSteps(r?.early), late: cleanSteps(r?.late), free: cleanSteps(r?.free),
+  evening: cleanSteps(r?.evening),
+  meals: cleanMeals(r?.meals),
+  ready: isMinutes(r?.ready) ? r.ready : 15, // gjøre seg klar rett før avgang
+  showFree: r?.showFree !== false,
 });
+const SUGGESTED_EVENING = [{ text: 'Legge fram klær', minutes: 5 }, { text: 'Lage matpakke', minutes: 10 }, { text: 'Pusse tenner', minutes: 5 }, { text: 'Lade telefonen', minutes: 0 }];
+const SUGGESTED_MEALS = [
+  { text: 'Matpakke', days: 'early', anchor: 'shift', minutes: 180 },
+  { text: 'Middag', days: 'early', anchor: 'home', minutes: 45 },
+  { text: 'Middag', days: 'late', anchor: 'leave', minutes: 75 },
+  { text: 'Matpakke', days: 'late', anchor: 'shift', minutes: 240 },
+  { text: 'Lunsj', days: 'free', anchor: 'clock', time: '13:00' },
+  { text: 'Middag', days: 'free', anchor: 'clock', time: '17:00' },
+];
 
 /* ---------- Beregning ---------- */
 const timedShifts = iso => eventsOn(iso).filter(e => isShift(e) && !e.allDay);
 const hasTravel = () => !!(state.settings.travel.home && state.settings.travel.work);
+const sumMinutes = steps => steps.reduce((sum, s) => sum + s.minutes, 0) * MIN;
+function dayType(iso) {
+  const shift = timedShifts(iso)[0];
+  return !shift ? 'free' : shift.start < state.settings.routine.lateFrom ? 'early' : 'late';
+}
+const morningSteps = iso => { const r = state.settings.routine; return r.split ? r[dayType(iso)] : r.steps; };
 
+/* «quiet» bruker bare reiser som alt er hentet, så dager lenger fram ikke gir mange oppslag. */
 /** Når du må gå til en vakt. Uten hentet reise brukes gangtid og margin, og svaret merkes som anslag. */
-function leaveFor(e, iso) {
+function leaveFor(e, iso, quiet) {
   const t = state.settings.travel, start = at(iso, e.start);
   if (!hasTravel()) return { time: start, travel: false, approx: false };
-  const plan = plannedTrip(workJourney(e, iso));
+  const plan = plannedTrip(workJourney(e, iso), quiet);
   return plan ? { time: plan.dep - t.walkHome * MIN, arrive: plan.arr + t.walkWork * MIN, travel: true, approx: false }
     : { time: start - (t.walkHome + t.walkWork + t.early) * MIN, travel: true, approx: true };
 }
-function homeAfter(end) {
+function homeAfter(end, quiet) {
   const t = state.settings.travel;
   if (!hasTravel()) return { time: end, approx: false };
-  const plan = plannedTrip(homeJourney(end));
+  const plan = plannedTrip(homeJourney(end), quiet);
   return plan ? { time: plan.arr + t.walkHome * MIN, approx: false } : { time: end + (t.walkHome + t.walkWork) * MIN, approx: true };
 }
 
 /** Morgenen for en dag: når du må opp, hvorfor, og når du må gå. */
-function morningPlan(iso) {
-  const r = state.settings.routine, total = r.steps.reduce((sum, s) => sum + s.minutes, 0) * MIN;
-  const shift = timedShifts(iso)[0], leave = shift ? leaveFor(shift, iso) : null;
+function morningPlan(iso, quiet) {
+  const r = state.settings.routine, steps = morningSteps(iso), total = sumMinutes(steps);
+  const shift = timedShifts(iso)[0], leave = shift ? leaveFor(shift, iso, quiet) : null;
   // Etter en nattevakt sover du ut først
   const night = timedShifts(addDays(iso, -1)).find(e => e.endsNext > '03:00');
-  const nightHome = night ? homeAfter(shiftEnd(night, addDays(iso, -1))) : null;
+  const nightHome = night ? homeAfter(shiftEnd(night, addDays(iso, -1)), quiet) : null;
   let wake = nightHome ? Math.max(at(iso, r.wake), nightHome.time + r.sleep * MIN) : at(iso, r.wake), reason = '';
   const need = (time, text) => { if (time - total < wake) { wake = time - total; reason = text; } };
   const first = eventsOn(iso).find(e => !e.allDay && !isShift(e) && e.start >= '04:00' && (!nightHome || at(iso, e.start) > nightHome.time));
   if (first) need(at(iso, first.start), `For å rekke «${first.title}» ${first.start}, uten reisetid`);
   if (leave) need(leave.time, leave.travel ? `For å gå ${leave.approx ? 'ca. ' : ''}${clock(leave.time)}` : `For å være klar til vakten ${shift.start}`);
-  return { wake, reason, shift, leave, nightHome, end: wake + total };
+  const end = wake + total, ready = leave && r.ready > 0 && leave.time - r.ready * MIN >= end ? leave.time - r.ready * MIN : null;
+  return { wake, reason, shift, leave, nightHome, steps, end, ready };
 }
 
-/** Kvelden for en dag: når du er hjemme fra siste vakt, og når du bør legge deg. */
-function eveningPlan(iso) {
-  const last = timedShifts(iso).filter(e => e.end).at(-1), overnight = last && last.endsNext > '03:00';
-  const home = last && !overnight ? homeAfter(shiftEnd(last, iso)) : null;
+/** Kvelden for en dag: når du er hjemme fra siste vakt, kveldsrutinen, og når du bør legge deg. */
+function eveningPlan(iso, quiet) {
+  const r = state.settings.routine, total = sumMinutes(r.evening);
+  const last = timedShifts(iso).filter(e => e.end).at(-1), overnight = !!last && last.endsNext > '03:00';
+  const home = last && !overnight ? homeAfter(shiftEnd(last, iso), quiet) : null;
   if (overnight) return { home, bed: null };
-  const next = morningPlan(addDays(iso, 1)), ideal = next.wake - state.settings.routine.sleep * MIN;
-  const bed = Math.max(ideal, home?.time ?? 0);
-  return { home, bed, wake: next.wake, sleep: Math.round((next.wake - bed) / MIN), short: bed > ideal };
+  const next = morningPlan(addDays(iso, 1), quiet), ideal = next.wake - r.sleep * MIN;
+  const bed = Math.max(ideal, home ? home.time + total : 0);
+  return { home, last, start: bed - total, bed, wake: next.wake, sleep: Math.round((next.wake - bed) / MIN), short: bed > ideal };
+}
+
+function mealTimes(iso, m, e) {
+  const type = dayType(iso), start = m.shift ? at(iso, m.shift.start) : null, end = m.shift?.end ? shiftEnd(m.shift, iso) : null;
+  return state.settings.routine.meals.filter(x => x.days === 'all' || x.days === type).map(x => {
+    const ms = x.minutes * MIN;
+    const time = x.anchor === 'clock' ? at(iso, x.time) : x.anchor === 'leave' ? m.leave && m.leave.time - ms
+      : x.anchor === 'shift' ? start && start + ms : e.home && e.home.time + ms;
+    if (!time || (x.anchor === 'shift' && end && time >= end)) return null;
+    return { text: x.text, time: Math.max(time, m.wake), approx: (x.anchor === 'leave' && m.leave.approx) || (x.anchor === 'home' && e.home.approx) };
+  }).filter(Boolean);
+}
+
+/** Ledige perioder på minst en time mellom morgenrutinen og kvelden. */
+function freeTime(iso, m, e, meals) {
+  const busy = [];
+  const add = (from, to, label) => busy.push({ from, to, label });
+  for (const ev of eventsOn(iso)) if (!ev.allDay) add(at(iso, ev.start), ev.end ? shiftEnd(ev, iso) : at(iso, ev.start) + 60 * MIN, ev.title);
+  if (m.leave) add(m.ready ?? m.leave.time, at(iso, m.shift.start), m.ready ? 'du må gjøre deg klar' : m.leave.travel ? 'du må gå' : m.shift.title);
+  if (e.home) add(shiftEnd(e.last, iso), e.home.time, 'du er hjemme');
+  for (const x of meals) add(x.time, x.time + 30 * MIN, x.text.toLowerCase());
+  add(e.bed ? e.start : at(addDays(iso, 1), '00:00'), Infinity, !e.bed ? 'dagen er over' : e.start < e.bed ? 'kveldsrutinen' : 'du bør legge deg');
+  busy.sort((a, b) => a.from - b.from);
+  const gaps = [];
+  let from = m.end;
+  for (const b of busy) {
+    if (b.from - from >= 60 * MIN) gaps.push({ from, to: b.from, label: b.label });
+    from = Math.max(from, b.to);
+  }
+  return gaps;
+}
+
+/** Netter den neste uka med minst en halvtime mindre søvn enn ønsket. Kvelden i dag står alt i tidslinjen. */
+function shortNights(today = todayISO()) {
+  if (!state.settings.routine.on) return [];
+  return [1, 2, 3, 4, 5, 6].map(n => addDays(today, n)).map(iso => ({ iso, ...eveningPlan(iso, true) }))
+    .filter(e => e.home && e.short && state.settings.routine.sleep - e.sleep >= 30);
 }
 
 /* ---------- Tidslinje ---------- */
-let routineOpen = null; // null = åpen mens rutinen er aktuell
+const routineOpen = { morning: null, evening: null }; // null = åpen mens rutinen er aktuell
 const rhythmRow = (time, title, note, cls = '') => h('li', { class: `rhythm ${cls}` },
   h('span', { class: 'time' }, time), h('span', {}, h('span', { class: 'what' }, title), note && h('small', {}, note)));
 
+function routineRow(kind, title, steps, start, iso, now) {
+  const done = state.routineDone.date === iso ? state.routineDone.ids : [], end = start + sumMinutes(steps);
+  let time = start;
+  const rows = steps.map(s => {
+    const from = clock(time);
+    time += s.minutes * MIN;
+    return checkRow({ text: s.text, note: s.minutes ? `${from}, ${s.minutes} min` : from, checked: done.includes(s.id), focus: `step-${s.id}`,
+      toggle: on => { state.routineDone = { date: iso, ids: done.filter(id => id !== s.id).concat(on ? s.id : []) }; } });
+  });
+  return h('li', { class: `routine ${end < now ? 'past' : ''}` },
+    h('details', { open: routineOpen[kind] ?? (now > start - 60 * MIN && now < end + 30 * MIN) },
+      h('summary', { 'data-focus': `routine-${kind}`, onclick: ev => { routineOpen[kind] = !ev.currentTarget.parentElement.open; } },
+        h('span', {}, title), h('small', {}, `${clock(start)}–${clock(end)}${steps.every(s => done.includes(s.id)) ? ', alt er gjort' : ''}`)),
+      h('ul', {}, rows)));
+}
+
 /** Dagsrytmen som { time, el }, klar til å flettes med avtalene. */
-function rhythmItems(iso) {
+function rhythmItems(iso, now = Date.now()) {
   const r = state.settings.routine;
   if (!r.on) return [];
-  const now = Date.now(), m = morningPlan(iso), e = eveningPlan(iso), items = [];
+  const m = morningPlan(iso), e = eveningPlan(iso), meals = mealTimes(iso, m, e), items = [];
+  const guess = 'Reisen er ikke hentet, så tiden er et anslag';
   const add = (time, title, note, approx, cls) => items.push({ time, el: rhythmRow(`${approx ? 'ca. ' : ''}${clock(time)}`, title, note, `${time < now ? 'past' : ''} ${cls ?? ''}`) });
+  const addEvening = (plan, day) => {
+    if (plan.home && hasTravel()) add(plan.home.time, 'Hjemme', plan.home.approx ? guess : '', plan.home.approx);
+    if (!plan.bed) return;
+    if (r.evening.length) items.push({ time: plan.start + 1, el: routineRow('evening', 'Kveldsrutine', r.evening, plan.start, day, now) });
+    add(plan.bed + 2, 'Legg deg', `${remaining(Math.max(0, plan.sleep))} søvn, opp ${clock(plan.wake)}${plan.short ? '. Mindre søvn enn du ønsker' : ''}`, plan.short && plan.home?.approx, plan.short ? 'short' : '');
+  };
+
+  // Rett etter midnatt hører kvelden fortsatt til dagen før
+  const yesterday = addDays(iso, -1), midnight = at(iso, '00:00');
+  if (now < at(iso, '06:00')) {
+    const late = eveningPlan(yesterday);
+    if (late.bed > midnight && now < late.bed + 60 * MIN) addEvening(late, yesterday);
+  }
   if (m.nightHome) {
     add(m.nightHome.time, 'Hjemme fra nattevakt', '', m.nightHome.approx);
     add(m.nightHome.time, 'Legg deg', `${remaining(Math.max(0, Math.round((m.wake - m.nightHome.time) / MIN)))} søvn`, m.nightHome.approx);
   }
   add(m.wake, 'Stå opp', m.reason, m.leave?.approx && !!m.reason);
-  if (r.steps.length) {
-    const done = state.routineDone.date === iso ? state.routineDone.ids : [];
-    const open = routineOpen ?? (now > m.wake - 60 * MIN && now < m.end + 30 * MIN);
-    let time = m.wake;
-    const steps = r.steps.map(s => {
-      const from = clock(time);
-      time += s.minutes * MIN;
-      return checkRow({ text: s.text, note: `${from}, ${s.minutes} min`, checked: done.includes(s.id), focus: `step-${s.id}`,
-        toggle: on => { state.routineDone = { date: iso, ids: done.filter(id => id !== s.id).concat(on ? s.id : []) }; } });
-    });
-    const left = r.steps.filter(s => !done.includes(s.id)).length;
-    items.push({ time: m.wake + 1, el: h('li', { class: `routine ${m.end < now ? 'past' : ''}` },
-      h('details', { open },
-        h('summary', { 'data-focus': 'routine', onclick: ev => { routineOpen = !ev.currentTarget.parentElement.open; } },
-          h('span', {}, 'Morgenrutine'), h('small', {}, `ferdig ${clock(m.end)}${left ? '' : ', alt er gjort'}`)),
-        h('ul', {}, steps))) });
+  if (m.steps.length) items.push({ time: m.wake + 1, el: routineRow('morning', r.split ? `Morgenrutine, ${DAY_TYPES[dayType(iso)].toLowerCase()}` : 'Morgenrutine', m.steps, m.wake, iso, now) });
+  if (m.ready) add(m.ready, 'Gjør deg klar', '', m.leave.approx);
+  if (m.leave?.travel) add(m.leave.time, 'Gå til jobb', m.leave.approx ? guess : `På jobb ${clock(m.leave.arrive)}`, m.leave.approx);
+  for (const x of meals) add(x.time + 3, x.text, '', x.approx, 'meal');
+  if (r.showFree) for (const g of freeTime(iso, m, e, meals)) {
+    if (g.to - now < 15 * MIN) continue;
+    const current = g.from <= now, from = current ? now : g.from, waiting = current ? todosOn(iso).filter(t => !t.done).length : 0;
+    const until = Number.isFinite(g.to) ? ` til ${g.label} (${clock(g.to)})` : '';
+    items.push({ time: from + 4, el: rhythmRow(current ? 'Nå' : clock(from), `Ledig i ${remaining(Math.round((g.to - from) / MIN))}`,
+      `${until.trim().replace(/^t/, 'T')}${waiting ? `. ${waiting} gjøremål venter` : ''}`, 'free') });
   }
-  if (m.leave?.travel) add(m.leave.time, 'Gå til jobb', m.leave.approx ? 'Reisen er ikke hentet, så tiden er et anslag' : `På jobb ${clock(m.leave.arrive)}`, m.leave.approx);
-  if (e.home && hasTravel()) add(e.home.time, 'Hjemme', e.home.approx ? 'Reisen er ikke hentet, så tiden er et anslag' : '', e.home.approx);
-  if (e.bed) add(e.bed, 'Legg deg', `${remaining(Math.max(0, e.sleep))} søvn, opp ${clock(e.wake)}${e.short ? '. Mindre søvn enn du ønsker' : ''}`, e.short && e.home?.approx, e.short ? 'short' : '');
+  addEvening(e, iso);
   return items;
+}
+function shortNightNotes() {
+  return shortNights().slice(0, 2).map(e => h('p', { class: 'short-night' },
+    h('strong', {}, `Kort natt til ${fmt(addDays(e.iso, 1), { weekday: 'long' })}.`),
+    ` Hjemme ca. ${clock(e.home.time)}, opp ca. ${clock(e.wake)}. Det gir rundt ${remaining(Math.max(0, Math.round(e.sleep / 5) * 5))} søvn.`));
 }
 
 /* ---------- Innstillinger ---------- */
-function routineSettings() {
-  const r = state.settings.routine;
-  const minutes = (value, label, onset) => h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', class: 'min', 'aria-label': label, value,
+let routineTab = 'early';
+function minuteInput(value, label, onset, max = 240) {
+  return h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', class: 'min', 'aria-label': label, value,
     onchange: ev => {
       const n = Number(ev.target.value.trim() || NaN);
-      if (Number.isInteger(n) && n >= 0 && n <= 240) onset(n); else { toast('Skriv inn hele minutter, fra 0 til 240.'); ev.target.value = value; }
+      if (isMinutes(n, max)) onset(n); else { toast(`Skriv inn hele minutter, fra 0 til ${max}.`); ev.target.value = value; }
     } });
-  const redraw = () => { save(); renderSettings(); };
+}
+/** Rediger én liste med steg. «key» er navnet på listen i state.settings.routine. */
+function stepEditor(key) {
+  const list = state.settings.routine[key], redraw = () => { save(); renderSettings(); };
   const text = h('input', { type: 'text', maxlength: '100', placeholder: 'Nytt steg', 'aria-label': 'Nytt steg', autocomplete: 'off' });
   const length = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', class: 'min', 'aria-label': 'Minutter', value: '10' });
-  const total = r.steps.reduce((sum, s) => sum + s.minutes, 0);
+  return [
+    list.map((s, i) => h('div', { class: 'setting step' }, h('span', {}, s.text),
+      minuteInput(s.minutes, `Minutter til ${s.text}`, n => { s.minutes = n; redraw(); }), h('span', { class: 'unit' }, 'min'),
+      h('button', { type: 'button', 'aria-label': `Flytt ${s.text} opp`, title: 'Flytt opp', disabled: i === 0,
+        onclick: () => { list.splice(i - 1, 0, ...list.splice(i, 1)); redraw(); } }, '↑'),
+      h('button', { type: 'button', class: 'danger', 'aria-label': `Fjern ${s.text}`, title: 'Fjern',
+        onclick: () => change('Steget er fjernet', () => { state.settings.routine[key] = state.settings.routine[key].filter(x => x.id !== s.id); }) }, '×'))),
+    h('form', { class: 'setting step', 'data-list': key, onsubmit: ev => {
+      ev.preventDefault();
+      const n = Number(length.value.trim() || NaN);
+      if (!text.value.trim()) return text.focus();
+      if (!isMinutes(n)) { toast('Skriv inn hele minutter, fra 0 til 240.'); return length.focus(); }
+      list.push({ id: newId(), text: text.value.trim(), minutes: n });
+      redraw();
+      $(`#routine-settings form[data-list="${key}"] input`).focus();
+    } }, text, length, h('span', { class: 'unit' }, 'min'), h('button', { type: 'submit' }, 'Legg til')),
+  ];
+}
+function mealEditor() {
+  const r = state.settings.routine, redraw = () => { save(); renderSettings(); };
+  const pick = (x, key, options, label) => h('select', { 'aria-label': label, onchange: ev => { x[key] = ev.target.value; redraw(); } },
+    Object.entries(options).map(([v, t]) => h('option', { value: v, selected: v === x[key] }, t)));
+  return h('div', { class: 'setting rules' },
+    h('span', {}, 'Måltider', h('small', {}, 'Vises i tidslinjen på dagene de gjelder. Frokost kan ligge i morgenrutinen.')),
+    r.meals.map(x => h('div', { class: 'rule', role: 'group', 'aria-label': x.text },
+      h('input', { type: 'text', maxlength: '60', value: x.text, 'aria-label': 'Måltid', autocomplete: 'off',
+        onchange: ev => { if (ev.target.value.trim()) { x.text = ev.target.value.trim(); save(); } else ev.target.value = x.text; } }),
+      pick(x, 'days', { all: 'Alle dager', ...DAY_TYPES }, 'Dager'),
+      pick(x, 'anchor', MEAL_ANCHORS, 'Når'),
+      x.anchor === 'clock'
+        ? h('input', { type: 'time', value: x.time, 'aria-label': 'Klokkeslett', onchange: ev => { if (isTime(ev.target.value)) { x.time = ev.target.value; save(); } else ev.target.value = x.time; } })
+        : h('div', { class: 'pair' }, minuteInput(x.minutes, 'Minutter', n => { x.minutes = n; save(); }, 720), h('span', {}, 'min')),
+      h('button', { type: 'button', class: 'danger', 'aria-label': `Fjern ${x.text}`,
+        onclick: () => change('Måltidet er fjernet', () => { state.settings.routine.meals = state.settings.routine.meals.filter(y => y.id !== x.id); }) }, 'Fjern'))),
+    h('button', { type: 'button', onclick: () => { r.meals.push(...cleanMeals([{ text: 'Måltid' }])); redraw(); } }, 'Nytt måltid'),
+    !r.meals.length && h('button', { type: 'button', onclick: () => { r.meals = cleanMeals(SUGGESTED_MEALS); redraw(); } }, 'Bruk forslag'));
+}
+function routineSettings() {
+  const r = state.settings.routine, redraw = () => { save(); renderSettings(); };
+  const time = (key, label, hint) => h('label', { class: 'setting' }, h('span', {}, label, h('small', {}, hint)),
+    h('input', { type: 'time', class: 'fit', value: r[key], onchange: ev => { if (isTime(ev.target.value)) { r[key] = ev.target.value; save(); } else ev.target.value = r[key]; } }));
+  const toggle = (key, label, hint, after) => h('label', { class: 'setting' }, h('span', {}, label, hint && h('small', {}, hint)),
+    h('input', { type: 'checkbox', checked: r[key], onchange: ev => { r[key] = ev.target.checked; after?.(); redraw(); } }));
+  const heading = (text, steps) => h('div', { class: 'setting' }, h('span', {}, h('strong', {}, text), h('small', {}, `${remaining(sumMinutes(steps) / MIN) || '0 min'} til sammen`)));
+  const list = r.split ? routineTab : 'steps';
   return h('div', { class: 'group', id: 'routine-settings' },
-    h('label', { class: 'setting' }, h('span', {}, 'Vis dagsrytme på I dag', h('small', {}, 'Når du må opp, morgenrutine og når du bør legge deg')),
-      h('input', { type: 'checkbox', checked: r.on, onchange: ev => { r.on = ev.target.checked; redraw(); } })),
+    toggle('on', 'Vis dagsrytme på I dag', 'Når du må opp, rutiner, måltider og når du bør legge deg'),
     r.on && [
-      h('label', { class: 'setting' }, h('span', {}, 'Stå opp senest', h('small', {}, 'Brukes på fridager og før sene vakter. Må du opp tidligere, regner appen det ut.')),
-        h('input', { type: 'time', class: 'fit', value: r.wake, onchange: ev => { if (isTime(ev.target.value)) { r.wake = ev.target.value; save(); } else ev.target.value = r.wake; } })),
+      time('wake', 'Stå opp senest', 'Brukes på fridager og før sene vakter. Må du opp tidligere, regner appen det ut.'),
       h('label', { class: 'setting' }, h('span', {}, 'Ønsket søvn'),
         h('select', { onchange: ev => { r.sleep = Number(ev.target.value); save(); } },
           [...Array(9)].map((_, i) => 360 + i * 30).map(n => h('option', { value: n, selected: n === r.sleep }, remaining(n))))),
-      h('div', { class: 'setting' }, h('span', {}, 'Morgenrutine', h('small', {}, `${remaining(total) || '0 min'} til sammen`))),
-      r.steps.map((s, i) => h('div', { class: 'setting step' }, h('span', {}, s.text),
-        minutes(s.minutes, `Minutter til ${s.text}`, n => { s.minutes = n; redraw(); }), h('span', { class: 'unit' }, 'min'),
-        h('button', { type: 'button', 'aria-label': `Flytt ${s.text} opp`, title: 'Flytt opp', disabled: i === 0,
-          onclick: () => { r.steps.splice(i - 1, 0, ...r.steps.splice(i, 1)); redraw(); } }, '↑'),
-        h('button', { type: 'button', class: 'danger', 'aria-label': `Fjern ${s.text}`, title: 'Fjern',
-          onclick: () => change('Steget er fjernet', () => { state.settings.routine.steps = state.settings.routine.steps.filter(x => x.id !== s.id); }) }, '×'))),
-      h('form', { class: 'setting step', onsubmit: ev => {
-        ev.preventDefault();
-        const n = Number(length.value.trim() || NaN);
-        if (!text.value.trim()) return text.focus();
-        if (!Number.isInteger(n) || n < 0 || n > 240) { toast('Skriv inn hele minutter, fra 0 til 240.'); return length.focus(); }
-        r.steps.push({ id: newId(), text: text.value.trim(), minutes: n });
-        redraw();
-        $('#routine-settings form input').focus();
-      } }, text, length, h('span', { class: 'unit' }, 'min'), h('button', { type: 'submit' }, 'Legg til')),
+      h('label', { class: 'setting' }, h('span', {}, 'Gjøre deg klar', h('small', {}, 'Minutter rett før du går')), minuteInput(r.ready, 'Minutter til å gjøre deg klar', n => { r.ready = n; save(); })),
+      toggle('showFree', 'Vis ledig tid', 'Perioder på minst en time'),
+      toggle('split', 'Egne morgenrutiner', 'Én for tidligvakt, én for senvakt og én for fridager', () => {
+        // Start med den felles rutinen, så ingen begynner tom
+        if (r.split && !r.early.length && !r.late.length && !r.free.length) for (const k of Object.keys(DAY_TYPES)) r[k] = cleanSteps(r.steps.map(({ text, minutes }) => ({ text, minutes })));
+      }),
+      r.split && time('lateFrom', 'Senvakt starter fra', 'Vakter før dette regnes som tidligvakt'),
+      r.split && h('label', { class: 'setting' }, h('span', {}, 'Rutine du endrer'),
+        h('select', { onchange: ev => { routineTab = ev.target.value; renderSettings(); } },
+          Object.entries(DAY_TYPES).map(([k, t]) => h('option', { value: k, selected: k === routineTab }, t)))),
+      heading(r.split ? `Morgenrutine, ${DAY_TYPES[routineTab].toLowerCase()}` : 'Morgenrutine', r[list]), stepEditor(list),
+      heading('Kveldsrutine', r.evening), stepEditor('evening'),
+      !r.evening.length && h('div', { class: 'setting' }, h('button', { type: 'button', onclick: () => { r.evening = cleanSteps(SUGGESTED_EVENING); redraw(); } }, 'Bruk forslag til kveldsrutine')),
+      mealEditor(),
     ]);
 }

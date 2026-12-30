@@ -128,8 +128,8 @@ async function refreshTravel(j) {
   refreshToday();
 }
 /** Planlagt avgang for en reise, eller null til den er hentet. */
-function plannedTrip(j) {
-  refreshTravel(j);
+function plannedTrip(j, quiet) {
+  if (!quiet) refreshTravel(j);
   return travelCache[journeyKey(j)]?.plan ?? null;
 }
 

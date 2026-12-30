@@ -110,6 +110,11 @@ main { max-width: 1120px; margin: 0 auto; padding: calc(24px + env(safe-area-ins
 .setting.step > input.min { flex: none; width: 58px; }
 .setting.step > button { flex: none; padding: 0 14px; }
 
+.rhythm.free .time, .rhythm.free .what { color: var(--muted); font-weight: 400; }
+.short-night { margin: -8px 0 20px; padding: 12px 16px; border: 1px solid var(--line); border-left: 5px solid var(--red); border-radius: 8px; background: var(--surface); }
+.setting > input.min { width: 72px; }
+.rules .rule input.min { flex: none; width: 88px; }
+
 /* Reise */
 .travel { margin: -8px 0 20px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
 .travel > small { font-size: .875rem; }
