@@ -63,11 +63,11 @@ function setBought(item, on) {
 let shoppingDraft = '', dishPickedAt = 0;
 /** Sant mens en nedtrekksliste trolig er åpen, så siden ikke tegnes på nytt under den. */
 const pickingDish = el => el?.tagName === 'SELECT' && Date.now() - dishPickedAt < 60000;
-const emptyList = (text, button, page) => h('div', { class: 'empty' }, h('p', {}, text), h('button', { type: 'button', onclick: () => openSettings(page) }, button));
+const emptyList = (text, button, page, name) => h('div', { class: 'empty' }, picture(name), h('p', {}, text), h('button', { type: 'button', onclick: () => openSettings(page) }, button));
 
 function menuSection() {
   const { dishes, menu } = state.food, today = todayISO(), days = menuDays(today), empty = days.filter(iso => !dishOn(iso));
-  if (!dishes.length) return h('section', { class: 'todos' }, h('h2', {}, 'Ukemeny'), emptyList('Legg inn retter du liker, så kan du velge middag for hver dag eller få forslag.', 'Legg inn retter', 'food'));
+  if (!dishes.length) return h('section', { class: 'todos' }, h('h2', {}, 'Ukemeny'), emptyList('Legg inn retter du liker, så kan du velge middag for hver dag eller få forslag.', 'Legg inn retter', 'food', 'ukemeny'));
   return h('section', { class: 'todos food' },
     h('h2', {}, 'Ukemeny'),
     h('ul', {}, days.map(iso => h('li', { class: 'menu-day' },
@@ -95,7 +95,7 @@ function shoppingSection() {
         focus: `buy-${encodeURIComponent(x.key)}`, toggle: on => setBought(x, on) })),
       own.map(x => checkRow({ text: x.text, checked: !!x.done, focus: `extra-${x.id}`, toggle: on => { x.done = on ? todayISO() : ''; },
         remove: () => change('Varen er slettet', () => { state.food.extra = state.food.extra.filter(y => y.id !== x.id); }) })))
-      : h('p', { class: 'muted list-hint' }, 'Listen er tom. Varene til rettene i ukemenyen kommer hit av seg selv.'),
+      : h('div', { class: 'empty' }, picture('handleliste'), h('p', {}, 'Listen er tom. Varene til rettene i ukemenyen kommer hit av seg selv.')),
     h('form', { class: 'todo-new', onsubmit: ev => {
       ev.preventDefault();
       const text = input.value.trim();
@@ -114,8 +114,10 @@ function shoppingSection() {
 let habitsLastWeek = false;
 const habitDone = (id, iso) => !!state.habitLog[iso]?.includes(id);
 function setHabit(id, iso, on) {
+  const x = state.settings.habits.find(y => y.id === id), week = weekOf(todayISO()), before = habitCount(id, week);
   const ids = (state.habitLog[iso] ?? []).filter(x => x !== id).concat(on ? id : []);
   if (ids.length) state.habitLog[iso] = ids; else delete state.habitLog[iso];
+  if (x && before < x.goal && habitCount(id, week) >= x.goal) celebrate('ukemaal', `Ukemålet er nådd: ${x.text}`);
 }
 const weekOf = iso => [0, 1, 2, 3, 4, 5, 6].map(n => addDays(mondayOf(iso), n));
 const habitCount = (id, week) => week.filter(iso => habitDone(id, iso)).length;
@@ -133,7 +135,7 @@ function habitRing(id, n, goal) {
 
 function habitSection(iso) {
   const { habits } = state.settings;
-  if (!habits.length) return h('section', { class: 'todos' }, h('h2', {}, 'Vaner'), emptyList('Legg inn noe du vil gjøre fast, så ser du hvordan det går fra uke til uke.', 'Legg inn vaner', 'habits'));
+  if (!habits.length) return h('section', { class: 'todos' }, h('h2', {}, 'Vaner'), emptyList('Legg inn noe du vil gjøre fast, så ser du hvordan det går fra uke til uke.', 'Legg inn vaner', 'habits', 'vaner'));
   const week = weekOf(iso), shown = habitsLastWeek ? weekOf(addDays(iso, -7)) : week;
   const status = x => { const n = habitCount(x.id, week); return `${n} av ${x.goal} denne uka${n >= x.goal ? ', målet er nådd' : ''}`; };
   return h('section', { class: 'todos' },

@@ -86,6 +86,11 @@ main { max-width: 1120px; margin: 0 auto; padding: calc(24px + env(safe-area-ins
 
 /* I dag */
 .day-sheet { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+/* Tegningen bak datoen. Den er aldri høyere enn 160 px, så fjellet ikke havner under teksten. */
+.day-sheet { position: relative; margin: calc(-24px - env(safe-area-inset-top)) -16px 20px; padding: calc(24px + env(safe-area-inset-top)) 16px 20px; }
+.day-sheet > * { position: relative; }
+.day-sheet > .scene { position: absolute; inset: 0; background: var(--topp-himmel); overflow: hidden; }
+.scene svg { position: absolute; inset: auto 0 0; width: 100%; height: min(100%, 160px); }
 .day-number { font-size: 3.75rem; line-height: .85; font-weight: 700; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
 .day-sheet h1 { font-size: 1.25rem; line-height: 1.15; }
 .day-sheet h1::first-letter, .cap::first-letter { text-transform: uppercase; }
@@ -108,6 +113,9 @@ main { max-width: 1120px; margin: 0 auto; padding: calc(24px + env(safe-area-ins
 .now { display: flex; align-items: center; gap: 12px; color: var(--accent); font-size: .875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .now::after { content: ""; flex: 1; height: 2px; background: currentColor; }
 .empty { padding: 28px 20px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); }
+.empty { text-align: center; }
+.todos .empty { margin-bottom: 12px; }
+.picture { display: block; width: 140px; height: 105px; margin: 0 auto 12px; }
 .empty button { margin-top: 14px; color: var(--ink); }
 
 /* Det neste du skal */
@@ -383,6 +391,18 @@ input[type=checkbox]::after {
 }
 input[type=checkbox]:checked::after { clip-path: inset(0); }
 @media (forced-colors: active) { input[type=checkbox] { appearance: auto; } input[type=checkbox]::after { content: none; } }
+/* Liten feiring */
+.party {
+  position: fixed; z-index: 4; left: 50%; top: 38%; translate: -50% -50%; width: min(260px, calc(100vw - 48px)); padding: 20px; border: 1px solid var(--line); border-radius: 16px;
+  background: var(--surface); box-shadow: 0 6px 28px rgb(10 15 20 / .25); text-align: center; font-weight: 600; pointer-events: none; overflow-wrap: anywhere;
+  animation: enter .2s ease-out;
+}
+.party svg { display: block; width: 180px; height: 135px; margin: 0 auto 8px; overflow: visible; }
+.party g { transform-box: view-box; transform-origin: 50% 50%; }
+.feiring-midt { animation: pop .45s cubic-bezier(.3, 1.6, .5, 1) backwards; }
+.feiring-bit { animation: burst .7s .2s cubic-bezier(.1, .8, .3, 1) backwards; }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+@keyframes burst { from { transform: scale(.35); opacity: 0; } }
 dialog[open], dialog[open]::backdrop { animation: enter .2s ease-out; }
 @keyframes enter { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }
@@ -423,7 +443,8 @@ form { display: grid; gap: 16px; }
   #add { right: 32px; bottom: 24px; }
 
   #today { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 48px; }
-  .day-sheet { display: block; margin: 0; }
+  .day-sheet { display: block; margin: 0; padding: 0; }
+  .day-sheet > .scene { position: relative; height: 96px; margin-bottom: 24px; border-radius: 12px; }
   .day-number { font-size: 8rem; margin: 0 0 20px -6px; }
 
   .cal-head h1 { flex: 0 1 auto; margin-right: 12px; }
@@ -443,4 +464,59 @@ form { display: grid; gap: 16px; }
 }
 @media (min-width: 800px) and (max-width: 1050px) {
   .cal-body { grid-template-columns: 1fr; }
+}
+
+/* Farger til tegningene i toppen */
+:root {
+  --aarstid-snoe: light-dark(#ffffff, #a9b9ca);
+  --aarstid-snoemark: light-dark(#f7f9fa, #5b6b7e);
+  --aarstid-stamme: light-dark(#8b7f78, #8d8a8c);
+  --aarstid-gran: light-dark(#6f9384, #3f6a5b);
+  --aarstid-loev: light-dark(#93b8a4, #3f6d5a);
+  --aarstid-hoest: light-dark(#deae90, #87604b);
+  --aarstid-gul: light-dark(#dcbd72, #a08443);
+}
+.topp-morgen {
+  --topp-himmel: light-dark(#f6ece6, #262a38);
+  --topp-glo: light-dark(#fbe3cc, #4a3a3d);
+  --topp-sol: light-dark(#f3bd7c, #dc9a68);
+  --topp-sky: light-dark(#fff8f2, #383a49);
+  --topp-fjell: light-dark(#e3d9de, #343748);
+  --topp-bakke: light-dark(#cfd3cc, #1f2a2e);
+  --topp-hus: light-dark(#fffaf4, #6a6670);
+  --topp-tak: light-dark(#a9a0a8, #15191f);
+  --topp-vindu: light-dark(#e9b86a, #e6b765);
+}
+.topp-dag {
+  --topp-himmel: light-dark(#dfeaf3, #1b2a38);
+  --topp-glo: light-dark(#edf1ea, #2a3a44);
+  --topp-sol: light-dark(#f2cd6b, #c9a852);
+  --topp-sky: light-dark(#f8fbfd, #33475a);
+  --topp-fjell: light-dark(#c6d6e3, #293d4f);
+  --topp-bakke: light-dark(#bdd2c3, #21372f);
+  --topp-hus: light-dark(#fdfdfb, #75818b);
+  --topp-tak: light-dark(#8d9dab, #131b22);
+  --topp-vindu: light-dark(#9db6c9, #33485a);
+}
+.topp-kveld {
+  --topp-himmel: light-dark(#f3e6e6, #2a2333);
+  --topp-glo: light-dark(#f9d9c0, #523440);
+  --topp-sol: light-dark(#ec9f6c, #d97f55);
+  --topp-sky: light-dark(#ecd0d3, #48354a);
+  --topp-fjell: light-dark(#d8c8d6, #3a3149);
+  --topp-bakke: light-dark(#c0b9c6, #211d2b);
+  --topp-hus: light-dark(#f8ede8, #5f5566);
+  --topp-tak: light-dark(#8f8198, #14111a);
+  --topp-vindu: light-dark(#eba94f, #ecb45c);
+}
+.topp-natt {
+  --topp-himmel: light-dark(#e5e9f4, #121a2b);
+  --topp-glo: light-dark(#ebedf3, #1d2840);
+  --topp-sol: light-dark(#e3c98a, #d9cfa6);
+  --topp-sky: light-dark(#cfd6e8, #26324b);
+  --topp-fjell: light-dark(#c3cbe0, #1e2a42);
+  --topp-bakke: light-dark(#aab4cc, #0c1220);
+  --topp-hus: light-dark(#eef0f7, #44506a);
+  --topp-tak: light-dark(#6f7b9b, #070b14);
+  --topp-vindu: light-dark(#e5a93f, #f0c15f);
 }

@@ -311,7 +311,11 @@ function checkRow({ text, note, checked, focus, toggle, remove, action, below })
 }
 const todoRow = (t, note) => checkRow({
   text: t.text, note, checked: !!t.done, focus: `todo-${t.id}`, action: todoMenuButton(t), below: todoMenu(t),
-  toggle: on => { t.done = on ? todayISO() : ''; },
+  toggle: on => {
+    const today = todayISO(), mine = todosOn(today).includes(t);
+    t.done = on ? today : '';
+    if (on && mine && todosOn(today).every(x => x.done)) celebrate('gjoeremaal', 'Alt er gjort i dag!');
+  },
 });
 /** Skjema for nytt gjøremål. Uten fast dag får man velge dato. */
 function todoForm(fixedDay) {
@@ -347,7 +351,7 @@ function todoSection(iso) {
   const when = t => t.date === addDays(iso, 1) ? 'I morgen' : fmt(t.date, { weekday: 'long', day: 'numeric', month: 'long' });
   return h('section', { class: 'todos' },
     h('h2', {}, 'Gjøremål', todos.length > 0 && h('small', {}, left ? `${left} igjen` : 'Alt er gjort')),
-    todos.length > 0 && h('ul', {}, todos.map(t => todoRow(t, from(t)))),
+    todos.length > 0 ? h('ul', {}, todos.map(t => todoRow(t, from(t)))) : h('div', { class: 'empty' }, picture('gjoeremaal'), h('p', {}, 'Ingen gjøremål i dag.')),
     todoForm(),
     upcoming.length > 0 && h('details', { open: upcomingOpen, ontoggle: ev => { upcomingOpen = ev.target.open; } },
       h('summary', { 'data-focus': 'todo-upcoming' }, `Kommende (${upcoming.length})`),
@@ -390,14 +394,14 @@ function renderToday() {
   if (!marked && items.some(item => item.time > 0)) mark();
 
   $('#today').replaceChildren(
-    h('header', { class: 'day-sheet' },
+    h('header', { class: 'day-sheet' }, dayScene(iso),
       h('div', { class: `day-number${isRed(iso) ? ' red' : ''}`, 'aria-hidden': 'true' }, String(parse(iso).getDate())),
       h('div', {},
         h('h1', {}, fmt(iso, { weekday: 'long' })),
         h('p', {}, fmt(iso, { day: 'numeric', month: 'long', year: 'numeric' })),
         state.settings.weekNumbers && h('p', { class: 'muted' }, `Uke ${weekNumber(iso)}`),
         holiday(iso) && h('p', { class: 'red' }, holiday(iso)))),
-    h('div', {}, greeting(iso), nextUp(items, iso), dayStripe(iso), topCard(), shortNightNotes(), items.length ? list : h('div', { class: 'empty' },
+    h('div', {}, greeting(iso), nextUp(items, iso), dayStripe(iso), topCard(), shortNightNotes(), items.length ? list : h('div', { class: 'empty' }, picture('fri-dag'),
       h('p', {}, 'Ingenting er planlagt i dag.'),
       h('button', { type: 'button', onclick: () => { select(iso); showTab('calendar'); } }, 'Åpne kalenderen')),
       checklistSection(iso), listSummary(iso)));
@@ -459,7 +463,7 @@ function renderCalendar() {
         h('h2', { class: 'cap' }, fmt(selected, { weekday: 'long', day: 'numeric', month: 'long' }),
           holiday(selected) && h('small', { class: 'red' }, holiday(selected))),
         events.length ? h('ul', { class: 'agenda' }, events.map(e => eventButton(e, selected, false)))
-          : h('p', { class: 'empty' }, 'Ingen avtaler denne dagen.'),
+          : h('div', { class: 'empty' }, picture('fri-dag'), h('p', {}, 'Ingen avtaler denne dagen.')),
         (todos.length > 0 || selected >= today) && h('section', { class: 'todos' },
           h('h3', {}, 'Gjøremål'),
           todos.length > 0 && h('ul', {}, todos.map(t => todoRow(t))),
