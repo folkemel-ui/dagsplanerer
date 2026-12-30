@@ -156,6 +156,34 @@ main { max-width: 1120px; margin: 0 auto; padding: calc(24px + env(safe-area-ins
 .day-panel .todos { margin-top: 20px; }
 .todo-new button { flex: none; }
 
+/* Mat og vaner */
+.food details + details { border-top: 1px solid var(--line); }
+.food details > button { margin-bottom: 12px; }
+.tonight { margin-bottom: 4px; }
+.todos .menu-day { gap: 10px; padding: 8px 4px 8px 16px; }
+.menu-day .cap { flex: none; width: 4.75rem; }
+.menu-day .cap::first-letter { text-transform: uppercase; }
+.menu-day select { flex: 1; min-width: 0; }
+.habit-week { width: 100%; margin-bottom: 12px; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); }
+.habit-week caption { padding-bottom: 8px; text-align: left; color: var(--muted); }
+.habit-week th { padding: 8px 0; font-size: .875rem; font-weight: 400; color: var(--muted); }
+.habit-week th:first-child { padding: 8px 6px 8px 14px; text-align: left; overflow-wrap: anywhere; }
+.habit-week tbody th { font-size: 1rem; color: var(--ink); }
+.habit-week th small { display: block; font-size: .875rem; color: var(--muted); }
+.habit-week th.today { color: var(--red); font-weight: 600; }
+.habit-week abbr { text-decoration: none; }
+.habit-week td { width: 34px; padding: 0; }
+.todos .habit-week label { justify-content: center; min-height: 48px; padding: 0; }
+.habit-week input:disabled { opacity: .35; }
+.habit-week tbody tr { border-top: 1px solid var(--line); }
+.setting.dish { display: block; }
+.dish summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; min-height: 32px; cursor: pointer; }
+.dish summary span { text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.dish .field { margin: 12px 0; }
+.setting select.goal { flex: none; min-width: 0; width: 124px; }
+.todo-new input:has(+ .goal) { flex: 1 1 100%; }
+.todo-new .goal + button { flex: 1; }
+
 /* Kalender */
 .cal-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
 .cal-head h1 { font-size: 1.5rem; flex: 1 1 calc(100% - 140px); }

@@ -1,7 +1,7 @@
 'use strict';
 // Henter nyeste versjon fra nett, og bruker den lagrede kopien når nettet mangler eller er tregt.
 const CACHE = 'dagsplanerer-app';
-const FILES = ['./', 'style.css', 'app.js', 'scan.js', 'travel.js', 'weather.js', 'routine.js', 'manifest.webmanifest', 'icons/icon-192.png'];
+const FILES = ['./', 'style.css', 'app.js', 'scan.js', 'travel.js', 'weather.js', 'routine.js', 'food.js', 'manifest.webmanifest', 'icons/icon-192.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE)

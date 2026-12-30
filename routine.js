@@ -177,7 +177,7 @@ function rhythmItems(iso, now = Date.now()) {
   if (m.steps.length) items.push({ time: m.wake + 1, el: routineRow('morning', r.split ? `Morgenrutine, ${DAY_TYPES[dayType(iso)].toLowerCase()}` : 'Morgenrutine', m.steps, m.wake, iso, now) });
   if (m.ready) add(m.ready, 'Gjør deg klar', '', m.leave.approx);
   if (m.leave?.travel) add(m.leave.time, 'Gå til jobb', m.leave.approx ? guess : `På jobb ${clock(m.leave.arrive)}`, m.leave.approx);
-  for (const x of meals) add(x.time + 3, x.text, '', x.approx, 'meal');
+  for (const x of meals) add(x.time + 3, x.text, /middag/i.test(x.text) && dishOn(iso)?.name, x.approx, 'meal');
   if (r.showFree) for (const g of freeTime(iso, m, e, meals)) {
     if (g.to - now < 15 * MIN) continue;
     const current = g.from <= now, from = current ? now : g.from, waiting = current ? todosOn(iso).filter(t => !t.done).length : 0;

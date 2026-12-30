@@ -95,12 +95,15 @@ function cleanState(raw) {
     // Hva som er krysset av på huskelisten og morgenrutinen, bare for én dag om gangen
     packed: cleanTicks(raw?.packed),
     routineDone: cleanTicks(raw?.routineDone),
+    food: cleanFood(raw?.food),
+    habitLog: cleanHabitLog(raw?.habitLog),
     settings: {
       theme: ['system', 'light', 'dark'].includes(s.theme) ? s.theme : DEFAULTS.theme,
       weekNumbers: typeof s.weekNumbers === 'boolean' ? s.weekNumbers : DEFAULTS.weekNumbers,
       pay: cleanPay(s.pay),
       travel: cleanTravel(s.travel),
       routine: cleanRoutine(s.routine),
+      habits: cleanHabits(s.habits),
       checklist: (Array.isArray(s.checklist) ? s.checklist : []).filter(c => c && typeof c.text === 'string' && c.text.trim())
         .map(c => ({ id: typeof c.id === 'string' && c.id ? c.id : newId(), text: c.text.trim() })),
       shiftTitle: typeof s.shiftTitle === 'string' && s.shiftTitle.trim() ? s.shiftTitle : DEFAULTS.shiftTitle,
@@ -368,7 +371,7 @@ function renderToday() {
     h('div', {}, nextShiftButton(), travelCard(), shortNightNotes(), items.length ? list : h('div', { class: 'empty' },
       h('p', {}, 'Ingenting er planlagt i dag.'),
       h('button', { type: 'button', onclick: () => { select(iso); showTab('calendar'); } }, 'Åpne kalenderen')),
-      checklistSection(iso), todoSection(iso)));
+      checklistSection(iso), habitSection(iso), todoSection(iso), foodSection()));
   if (focus) $('#today').querySelector(`[data-focus="${focus}"]`)?.focus({ preventScroll: true });
 }
 
@@ -506,6 +509,10 @@ function renderSettings() {
     paySettings(),
     h('h2', {}, 'Dagsrytme'),
     routineSettings(),
+    h('h2', {}, 'Vaner'),
+    habitSettings(),
+    h('h2', {}, 'Retter'),
+    foodSettings(),
     h('h2', {}, 'Huskeliste for vakter'),
     checklistSettings(),
     h('h2', {}, 'Reise til jobb'),
@@ -745,7 +752,7 @@ function refreshToday() {
   if (tab !== 'today' || dialog.open) return;
   const active = document.activeElement;
   // Ikke tegn på nytt mens noen skriver, eller når fokus ikke kan settes tilbake
-  if ($('#today').contains(active) && (!active.dataset.focus || ['text', 'date'].includes(active.type))) return;
+  if ($('#today').contains(active) && (pickingDish(active) || !active.dataset.focus || ['text', 'date'].includes(active.type))) return;
   renderToday();
 }
 setInterval(tick, 5000);
