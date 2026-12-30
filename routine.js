@@ -71,13 +71,13 @@ function morningPlan(iso, quiet) {
   // Etter en nattevakt sover du ut først
   const night = timedShifts(addDays(iso, -1)).find(e => e.endsNext > '03:00');
   const nightHome = night ? homeAfter(shiftEnd(night, addDays(iso, -1)), quiet) : null;
-  let wake = nightHome ? Math.max(at(iso, r.wake), nightHome.time + r.sleep * MIN) : at(iso, r.wake), reason = '';
-  const need = (time, text) => { if (time - total < wake) { wake = time - total; reason = text; } };
+  let wake = nightHome ? Math.max(at(iso, r.wake), nightHome.time + r.sleep * MIN) : at(iso, r.wake), reason = '', note = '';
+  const need = (time, why, text) => { if (time - total < wake) { wake = time - total; reason = why; note = text; } }; // bare det som ikke alt ses i tidslinjen, får en merknad
   const first = eventsOn(iso).find(e => !e.allDay && !isShift(e) && e.start >= '04:00' && (!nightHome || at(iso, e.start) > nightHome.time));
-  if (first) need(at(iso, first.start), `For å rekke «${first.title}» ${first.start}, uten reisetid`);
-  if (leave) need(leave.time, leave.travel ? `For å gå ${leave.approx ? 'ca. ' : ''}${clock(leave.time)}` : `For å være klar til vakten ${shift.start}`);
+  if (first) need(at(iso, first.start), 'event', `Før ${first.title}, uten reisetid`);
+  if (leave) need(leave.time, 'shift', '');
   const end = wake + total, ready = leave && r.ready > 0 && leave.time - r.ready * MIN >= end ? leave.time - r.ready * MIN : null;
-  return { wake, reason, shift, leave, nightHome, steps, end, ready };
+  return { wake, reason, note, shift, leave, nightHome, steps, end, ready };
 }
 
 /** Kvelden for en dag: når du er hjemme fra siste vakt, kveldsrutinen, og når du bør legge deg. */
@@ -154,13 +154,12 @@ function rhythmItems(iso, now = Date.now()) {
   const r = state.settings.routine;
   if (!r.on) return [];
   const m = morningPlan(iso), e = eveningPlan(iso), meals = mealTimes(iso, m, e), items = [];
-  const guess = 'Reisen er ikke hentet, så tiden er et anslag';
-  const add = (time, title, note, approx, cls) => items.push({ time, el: rhythmRow(`${approx ? 'ca. ' : ''}${clock(time)}`, title, note, `${time < now ? 'past' : ''} ${cls ?? ''}`) });
+  const add = (time, title, note, approx, cls, label = title) => items.push({ time, label, approx, el: rhythmRow(`${approx ? 'ca. ' : ''}${clock(time)}`, title, note, `${time < now ? 'past' : ''} ${cls ?? ''}`) });
   const addEvening = (plan, day) => {
-    if (plan.home && hasTravel()) add(plan.home.time, 'Hjemme', plan.home.approx ? guess : '', plan.home.approx);
+    if (plan.home && hasTravel()) add(plan.home.time, 'Hjemme', '', plan.home.approx, '', '');
     if (!plan.bed) return;
-    if (r.evening.length) items.push({ time: plan.start + 1, el: routineRow('evening', 'Kveldsrutine', r.evening, plan.start, day, now) });
-    add(plan.bed + 2, 'Legg deg', `${remaining(Math.max(0, plan.sleep))} søvn, opp ${clock(plan.wake)}${plan.short ? '. Mindre søvn enn du ønsker' : ''}`, plan.short && plan.home?.approx, plan.short ? 'short' : '');
+    if (r.evening.length) items.push({ time: plan.start + 1, label: 'Kveldsrutine', el: routineRow('evening', 'Kveldsrutine', r.evening, plan.start, day, now) });
+    add(plan.bed + 2, 'Legg deg', `${remaining(Math.max(0, plan.sleep))} søvn, opp ${clock(plan.wake)}`, plan.short && plan.home?.approx, plan.short ? 'short' : '');
   };
 
   // Rett etter midnatt hører kvelden fortsatt til dagen før
@@ -170,20 +169,18 @@ function rhythmItems(iso, now = Date.now()) {
     if (late.bed > midnight && now < late.bed + 60 * MIN) addEvening(late, yesterday);
   }
   if (m.nightHome) {
-    add(m.nightHome.time, 'Hjemme fra nattevakt', '', m.nightHome.approx);
+    add(m.nightHome.time, 'Hjemme fra nattevakt', '', m.nightHome.approx, '', '');
     add(m.nightHome.time, 'Legg deg', `${remaining(Math.max(0, Math.round((m.wake - m.nightHome.time) / MIN)))} søvn`, m.nightHome.approx);
   }
-  add(m.wake, 'Stå opp', m.reason, m.leave?.approx && !!m.reason);
+  add(m.wake, 'Stå opp', m.note, m.leave?.approx && !!m.reason);
   if (m.steps.length) items.push({ time: m.wake + 1, el: routineRow('morning', r.split ? `Morgenrutine, ${DAY_TYPES[dayType(iso)].toLowerCase()}` : 'Morgenrutine', m.steps, m.wake, iso, now) });
   if (m.ready) add(m.ready, 'Gjør deg klar', '', m.leave.approx);
-  if (m.leave?.travel) add(m.leave.time, 'Gå til jobb', m.leave.approx ? guess : `På jobb ${clock(m.leave.arrive)}`, m.leave.approx);
+  if (m.leave?.travel) add(m.leave.time, 'Gå til jobb', m.leave.approx ? '' : `På jobb ${clock(m.leave.arrive)}`, m.leave.approx, '', 'Gå hjemmefra');
   for (const x of meals) add(x.time + 3, x.text, /middag/i.test(x.text) && dishOn(iso)?.name, x.approx, 'meal');
   if (r.showFree) for (const g of freeTime(iso, m, e, meals)) {
     if (g.to - now < 15 * MIN) continue;
-    const current = g.from <= now, from = current ? now : g.from, waiting = current ? todosOn(iso).filter(t => !t.done).length : 0;
-    const until = Number.isFinite(g.to) ? ` til ${g.label} (${clock(g.to)})` : '';
-    items.push({ time: from + 4, el: rhythmRow(current ? 'Nå' : clock(from), `Ledig i ${remaining(Math.round((g.to - from) / MIN))}`,
-      `${until.trim().replace(/^t/, 'T')}${waiting ? `. ${waiting} gjøremål venter` : ''}`, 'free') });
+    const current = g.from <= now, from = current ? now : g.from, length = remaining(Math.ceil((g.to - from) / MIN));
+    items.push({ time: from + 4, el: rhythmRow(current ? '' : clock(from), Number.isFinite(g.to) ? `Ledig til ${clock(g.to)}, ${length}` : 'Ledig resten av dagen', '', 'free') });
   }
   addEvening(e, iso);
   return items;

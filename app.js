@@ -282,9 +282,8 @@ function checkRow({ text, note, checked, focus, toggle, remove, action, below })
     below);
 }
 const todoRow = (t, note) => checkRow({
-  text: t.text, note, checked: !!t.done, focus: `todo-${t.id}`, action: moveButton(t), below: movePanel(t),
+  text: t.text, note, checked: !!t.done, focus: `todo-${t.id}`, action: todoMenuButton(t), below: todoMenu(t),
   toggle: on => { t.done = on ? todayISO() : ''; },
-  remove: () => change('Gjøremålet er slettet', () => { state.todos = state.todos.filter(x => x.id !== t.id); }),
 });
 /** Skjema for nytt gjøremål. Uten fast dag får man velge dato. */
 function todoForm(fixedDay) {
@@ -348,7 +347,7 @@ function renderToday() {
   const list = h('ul', { class: 'agenda' });
   let marked = false;
   const mark = () => { list.append(h('li', { class: 'now' }, `Nå ${now}`)); marked = true; };
-  const items = events.map(e => ({ time: e.allDay ? 0 : at(iso, e.start), el: eventButton(e, iso, true) }))
+  const items = events.map(e => ({ time: e.allDay ? 0 : at(iso, e.start), label: e.allDay ? '' : e.title, el: eventButton(e, iso, true) }))
     .concat(rhythmItems(iso)).sort((a, b) => a.time - b.time);
   // Det som er over, samles bak én linje når det er mer enn én ting
   const over = items.filter(({ el }) => el.matches('.past') || el.querySelector(':scope > .past')), fold = over.length > 1;
@@ -370,7 +369,7 @@ function renderToday() {
         h('p', {}, fmt(iso, { day: 'numeric', month: 'long', year: 'numeric' })),
         state.settings.weekNumbers && h('p', { class: 'muted' }, `Uke ${weekNumber(iso)}`),
         holiday(iso) && h('p', { class: 'red' }, holiday(iso)))),
-    h('div', {}, topCard(), shortNightNotes(), items.length ? list : h('div', { class: 'empty' },
+    h('div', {}, nextUp(items, iso), topCard(), shortNightNotes(), items.length ? list : h('div', { class: 'empty' },
       h('p', {}, 'Ingenting er planlagt i dag.'),
       h('button', { type: 'button', onclick: () => { select(iso); showTab('calendar'); } }, 'Åpne kalenderen')),
       checklistSection(iso), listSummary(iso)));

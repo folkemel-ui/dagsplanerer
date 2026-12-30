@@ -139,6 +139,14 @@ function legText(l) {
   if (!l.name) return `Gå til ${l.to}, ${remaining(Math.max(1, Math.round((l.arr - l.dep) / MIN)))}`;
   return `${l.name}${l.sign ? ` mot ${l.sign}` : ''} ${clock(l.dep)} fra ${l.from}${l.quay ? ` (plattform ${l.quay})` : ''}, framme ${l.to} ${clock(l.arr)}`;
 }
+/** Når du må gå på reisen som er aktuell nå, eller null når du trolig alt er på vei eller hjemme. */
+function currentLeave(now = Date.now()) {
+  const j = currentJourney(now), entry = j && travelCache[journeyKey(j)], pick = entry && pickTrip(j, entry.trips, now);
+  if (!pick || pick.underway.length || (j.dir === 'home' && now > j.shift + 20 * MIN)) return null;
+  const ride = pick.best.legs.find(l => l.name);
+  return { work: j.dir === 'work', time: pick.best.dep - j.before * MIN, note: ride ? `${ride.name} ${clock(ride.dep)} fra ${ride.from}` : '' };
+}
+
 /** Reisen til toppkortet. «brief» er for vakter lenger fram: bare når du må gå, resten bak et trykk. */
 function travelBody(j, brief) {
   refreshTravel(j);
@@ -159,13 +167,12 @@ function travelBody(j, brief) {
   const target = `${work ? 'På jobb' : 'Hjemme'} ${clock(arrive)}`;
   return [
     brief ? h('p', {}, `Gå ${where} ${day}${clock(leave)}. ${target}.`) : h('div', { class: 'travel-head' },
-      h('strong', {}, wait <= 0 ? 'Gå nå' : `Gå ${where} ${day}${clock(leave)}`),
-      wait > 0 && iso === todayISO() && h('span', { class: 'muted' }, `Om ${remaining(wait)}`)),
+      h('strong', {}, wait <= 0 ? 'Gå nå' : `Gå ${where} ${day}${clock(leave)}`)),
     soon ? [legs, h('p', {}, target)]
       : !brief && h('p', {}, rides.length ? `${rides[0].name} ${clock(rides[0].dep)} fra ${rides[0].from}${rides.length > 1 ? `, ${rides.length - 1} bytte${rides.length > 2 ? 'r' : ''}` : ''}. ${target}.` : `${target}.`),
-    warning && h('p', { class: 'red' }, `${warning}.`),
+    warning && h('p', { class: 'warn' }, `${warning}.`),
     underway.length > 0 && h('p', { class: 'muted' }, `Allerede på vei? Fra ${rides[0].from}: ${underway.map(t => { const l = t.legs.find(x => x.name); return `${l.name} ${clock(l.dep)}`; }).join(', ')}.`),
-    late && h('p', { class: 'red' }, `${late.name} er ${late.late} min forsinket. Tidene over er oppdatert.`),
+    late && h('p', { class: 'warn' }, `${late.name} er ${late.late} min forsinket. Tidene over er oppdatert.`),
     !brief && weatherSection(j, leave),
     stale,
     (!soon || others.length > 0) && h('details', { open: travelOpen, ontoggle: ev => { travelOpen = ev.target.open; } },

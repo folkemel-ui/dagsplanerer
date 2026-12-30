@@ -4,6 +4,24 @@ const TOMORROW_FROM = '18:00';
 const eventTime = e => (e.allDay ? 'Hele dagen' : `${e.start}${e.end ? `–${e.endsNext || e.end}` : ''}`);
 const approxClock = p => `${p.approx ? 'ca. ' : ''}${clock(p.time)}`;
 
+/* ---------- Det neste du skal ---------- */
+/** Første ting som ikke har begynt, stort øverst. «items» er dagens tidslinje, sortert på tid. */
+function nextUp(items, iso, now = Date.now()) {
+  const leave = currentLeave(now), near = leave && leave.time < at(addDays(iso, 1), '04:00');
+  const list = items.filter(x => x.label && x.time > now && !(near && leave.work && x.label === 'Gå hjemmefra'));
+  if (near) list.push({ time: Math.max(leave.time, now), label: leave.work ? 'Gå hjemmefra' : 'Gå fra jobb', note: leave.note });
+  const next = list.reduce((a, b) => (!a || b.time < a.time ? b : a), null);
+  const nowText = clock(now), current = eventsOn(iso).find(e => !e.allDay && e.end && e.start <= nowText && nowText < e.end);
+  if (!next && !current) return null;
+  const wait = next && Math.ceil((next.time - now) / MIN), soon = wait <= 180;
+  const running = current && `${current.title} til ${current.endsNext || current.end}`;
+  if (!next) return h('section', { class: 'next-up' }, h('small', {}, 'Nå'), h('p', {}, running));
+  return h('section', { class: 'next-up' },
+    h('small', {}, running ? `Nå: ${running}. Neste:` : 'Neste'),
+    h('p', {}, wait <= 0 ? 'Gå nå' : `${next.label} ${soon ? `om ${next.approx ? 'ca. ' : ''}${remaining(wait)}` : `kl. ${approxClock(next)}`}`),
+    (soon || next.note) && h('small', {}, [soon && `Kl. ${approxClock(next)}`, next.note].filter(Boolean).join(', ')));
+}
+
 /* ---------- Toppkortet på I dag ---------- */
 const openDay = iso => { select(iso); showTab('calendar'); };
 const cardLink = (focus, iso, small, title, aside) => h('button', { type: 'button', class: 'card-link', 'data-focus': focus, onclick: () => openDay(iso) },
@@ -134,20 +152,26 @@ function moveTodo(t, date) {
   change(`Flyttet til ${date === todayISO() ? 'i dag' : date === addDays(todayISO(), 1) ? 'i morgen' : fmt(date, { weekday: 'long', day: 'numeric', month: 'long' })}`,
     () => { state.todos.find(x => x.id === t.id).date = date; });
 }
-const moveButton = t => !t.done && h('button', { type: 'button', 'aria-label': `Flytt ${t.text}`, title: 'Flytt til en annen dag', 'aria-expanded': String(movingTodo === t.id), 'data-focus': `move-${t.id}`,
-  onclick: () => { movingTodo = movingTodo === t.id ? '' : t.id; movingDate = ''; render(); } }, '→');
-function movePanel(t) {
-  if (t.done || movingTodo !== t.id) return null;
+const todoMenuButton = t => h('button', { type: 'button', 'aria-label': `Flytt eller slett ${t.text}`, title: 'Flytt eller slett', 'aria-expanded': String(movingTodo === t.id), 'data-focus': `move-${t.id}`,
+  onclick: () => { movingTodo = movingTodo === t.id ? '' : t.id; movingDate = ''; render(); } }, '⋯');
+function todoMenu(t) {
+  if (movingTodo !== t.id) return null;
   const today = todayISO(), tomorrow = addDays(today, 1);
   if (!movingDate || movingDate < today) movingDate = t.date > tomorrow ? t.date : addDays(today, 2);
   return h('div', { class: 'move' },
-    t.date > today && h('button', { type: 'button', 'data-focus': 'move-today', onclick: () => moveTodo(t, today) }, 'I dag'),
-    t.date !== tomorrow && h('button', { type: 'button', 'data-focus': 'move-tomorrow', onclick: () => moveTodo(t, tomorrow) }, 'I morgen'),
-    // Egen knapp, fordi iPhone melder fra om hver dato man blar forbi
-    h('div', { class: 'pair' },
-      h('input', { type: 'date', 'aria-label': 'Ny dag', min: today, max: '2199-12-31', value: movingDate, 'data-focus': 'move-date', oninput: ev => { movingDate = ev.target.value; } }),
-      h('button', { type: 'button', 'data-focus': 'move-ok', onclick: () => {
-        if (!isDate(movingDate) || movingDate < todayISO()) return toast('Velg en dag fra i dag og framover.');
-        moveTodo(t, movingDate);
-      } }, 'Flytt')));
+    !t.done && [
+      t.date > today && h('button', { type: 'button', 'data-focus': 'move-today', onclick: () => moveTodo(t, today) }, 'Flytt til i dag'),
+      t.date !== tomorrow && h('button', { type: 'button', 'data-focus': 'move-tomorrow', onclick: () => moveTodo(t, tomorrow) }, 'Flytt til i morgen'),
+      // Egen knapp, fordi iPhone melder fra om hver dato man blar forbi
+      h('div', { class: 'pair' },
+        h('input', { type: 'date', 'aria-label': 'Ny dag', min: today, max: '2199-12-31', value: movingDate, 'data-focus': 'move-date', oninput: ev => { movingDate = ev.target.value; } }),
+        h('button', { type: 'button', 'data-focus': 'move-ok', onclick: () => {
+          if (!isDate(movingDate) || movingDate < todayISO()) return toast('Velg en dag fra i dag og framover.');
+          moveTodo(t, movingDate);
+        } }, 'Flytt')),
+    ],
+    h('button', { type: 'button', class: 'danger', 'data-focus': 'move-delete', onclick: () => {
+      movingTodo = '';
+      change('Gjøremålet er slettet', () => { state.todos = state.todos.filter(x => x.id !== t.id); });
+    } }, 'Slett'));
 }
