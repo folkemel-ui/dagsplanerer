@@ -254,6 +254,9 @@ li.done .text { color: var(--muted); text-decoration-color: currentColor; }
 .tomorrow > ul > li > :last-child, .week-event > :last-child { min-width: 0; }
 .tomorrow dl { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line); display: grid; gap: 6px; }
 .tomorrow dl > div { display: grid; grid-template-columns: 5.25rem 1fr; gap: 12px; }
+.tomorrow .review-open { margin-top: 12px; }
+#clash { font-size: .9375rem; font-weight: 600; }
+#clash:empty { display: none; }
 .tomorrow dt { color: var(--muted); }
 .tomorrow dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .tomorrow dd small { display: block; font-size: .8125rem; }

@@ -190,6 +190,7 @@ function eventButton(e, iso, live) {
   const now = nowTime();
   const past = live && !e.allDay && (e.end || e.start) <= now;
   const current = live && !e.allDay && e.end && e.start <= now && now < e.end;
+  const clash = !past && clashNote(e, iso);
   return h('li', {}, h('button', {
     type: 'button', color: e.color, class: `event${past ? ' past' : ''}${current ? ' current' : ''}`, onclick: () => openEditor(e, iso),
   },
@@ -197,6 +198,7 @@ function eventButton(e, iso, live) {
     h('span', {},
       h('span', { class: 'title' }, live && isShift(e) ? h('span', { class: 'icon-slot tint', color: e.color }, icon('jobb')) : h('span', { class: 'swatch', color: e.color }), h('span', {}, e.title)),
       current && h('div', { class: 'status' }, `Pågår, ${remaining(toMin(e.end) - toMin(now))} igjen`),
+      clash && h('div', { class: 'status warn' }, clash),
       e.note && h('div', { class: 'note' }, e.note))));
 }
 
@@ -401,7 +403,7 @@ function renderToday() {
         h('p', {}, fmt(iso, { day: 'numeric', month: 'long', year: 'numeric' })),
         state.settings.weekNumbers && h('p', { class: 'muted' }, `Uke ${weekNumber(iso)}`),
         holiday(iso) && h('p', { class: 'red' }, holiday(iso)))),
-    h('div', {}, greeting(iso), nextUp(items, iso), dayStripe(iso), topCard(), shortNightNotes(), items.length ? list : h('div', { class: 'empty' }, picture('fri-dag'),
+    h('div', {}, greeting(iso), nextUp(items, iso), dayStripe(iso), topCard(), weekReview(iso, now), shortNightNotes(), items.length ? list : h('div', { class: 'empty' }, picture('fri-dag'),
       h('p', {}, 'Ingenting er planlagt i dag.'),
       h('button', { type: 'button', onclick: () => { select(iso); showTab('calendar'); } }, 'Åpne kalenderen')),
       checklistSection(iso), listSummary(iso)));
@@ -628,7 +630,18 @@ function syncForm() {
   $('#time-row').hidden = f.allDay.checked;
   $('#until-field').hidden = f.repeat.value === 'none';
   $('#date-label').textContent = f.repeat.value === 'none' ? 'Dato' : 'Første dag';
+  checkClash();
 }
+/** Sier fra mens avtalen fylles ut, men hindrer ikke lagring. */
+function checkClash() {
+  const value = key => f[key].value;
+  const event = !f.allDay.checked && value('start') && cleanEvent({ id: editing?.id, title: value('title').trim() || 'Ny avtale', date: value('date'), start: value('start'), end: value('end'),
+    repeat: value('repeat'), until: value('until'), skip: editing?.skip, imported: value('repeat') === 'none' && editing?.imported, endsNext: editing && value('start') === editing.start ? editing.endsNext : '' });
+  const text = event ? clashText(event) : '', box = $('#clash');
+  if (box.textContent !== text) box.textContent = text;
+}
+form.addEventListener('input', checkClash);
+form.addEventListener('change', checkClash);
 function openEditor(event, iso) {
   editing = event; editingDay = iso;
   const start = fromMin(Math.min(new Date().getHours() + 1, 23) * 60);
@@ -874,7 +887,8 @@ function tick() {
   refreshToday();
 }
 function refreshToday() {
-  if (!['today', 'lists'].includes(tab) || dialog.open) return;
+  if (dialog.open) return checkClash(); // en reise kan ha kommet inn
+  if (!['today', 'lists'].includes(tab)) return;
   const active = document.activeElement;
   // Ikke tegn på nytt mens noen skriver, eller når fokus ikke kan settes tilbake
   if ($(`#${tab}`).contains(active) && (pickingDish(active) || !active.dataset.focus || ['text', 'date'].includes(active.type))) return;
