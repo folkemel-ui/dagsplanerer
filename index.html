@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dagsplanerer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='5' fill='%231d2733'/%3E%3Crect x='3' y='3' width='26' height='8' rx='4' fill='%23c8292f'/%3E%3Crect x='9' y='16' width='14' height='3' fill='%23fff'/%3E%3Crect x='9' y='22' width='9' height='3' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch.png">
+<meta name="apple-mobile-web-app-title" content="Dagsplan">
+<meta name="theme-color" content="#eef1f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#12171d" media="(prefers-color-scheme: dark)">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="tabs" aria-label="Hovedmeny">
+  <button type="button" data-tab="today">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>I dag</button>
+  <button type="button" data-tab="calendar">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>Kalender</button>
+  <button type="button" data-tab="settings">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Innstillinger</button>
+</nav>
+
+<main>
+  <section id="today" hidden></section>
+  <section id="calendar" hidden></section>
+  <section id="settings" hidden></section>
+</main>
+
+<dialog id="editor" aria-labelledby="editor-title">
+  <form id="event-form" novalidate>
+    <h2 id="editor-title"></h2>
+    <p class="hint" id="series-hint">Avtalen gjentas. Endringer gjelder hele serien.</p>
+    <label class="field">Tittel
+      <input name="title" type="text" maxlength="120" autocomplete="off">
+    </label>
+    <label class="field"><span id="date-label">Dato</span>
+      <input name="date" type="date" min="1900-01-01" max="2199-12-31">
+    </label>
+    <label class="check"><input name="allDay" type="checkbox"> Hele dagen</label>
+    <div class="row" id="time-row">
+      <label class="field">Fra <input name="start" type="time"></label>
+      <label class="field">Til <input name="end" type="time"></label>
+    </div>
+    <div class="row">
+      <label class="field">Gjenta
+        <select name="repeat">
+          <option value="none">Aldri</option>
+          <option value="daily">Hver dag</option>
+          <option value="weekdays">Mandag–fredag</option>
+          <option value="weekly">Hver uke</option>
+          <option value="monthly">Hver måned</option>
+          <option value="yearly">Hvert år</option>
+        </select>
+      </label>
+      <label class="field" id="until-field">Til og med (valgfritt) <input name="until" type="date" max="2199-12-31"></label>
+    </div>
+    <fieldset class="colors"><legend>Farge</legend><div id="color-options"></div></fieldset>
+    <label class="field">Notat
+      <textarea name="note" rows="3" maxlength="2000"></textarea>
+    </label>
+    <p class="error" id="form-error" role="alert"></p>
+    <div class="actions">
+      <button type="submit" class="primary">Lagre</button>
+      <button type="button" id="cancel">Avbryt</button>
+    </div>
+    <div class="actions delete-actions" id="delete-actions">
+      <button type="button" class="danger" id="delete-one">Slett bare denne dagen</button>
+      <button type="button" class="danger" id="delete-all">Slett</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="importer" aria-labelledby="importer-title">
+  <form id="import-form" novalidate>
+    <h2 id="importer-title"></h2>
+    <p class="hint">Sjekk at tidene stemmer før du legger dem til.</p>
+    <p class="error" id="import-unread"></p>
+    <ul id="import-rows"></ul>
+    <label class="field">Tittel på vaktene
+      <input name="title" type="text" maxlength="120" autocomplete="off">
+    </label>
+    <fieldset class="colors"><legend>Farge</legend><div id="import-colors"></div></fieldset>
+    <p class="hint" id="import-replace"></p>
+    <p class="error" id="import-error" role="alert"></p>
+    <div class="actions">
+      <button type="submit" class="primary" id="import-submit"></button>
+      <button type="button" id="import-cancel">Avbryt</button>
+    </div>
+  </form>
+</dialog>
+<input type="file" id="shift-image" accept="image/*" hidden>
+
+<div id="toast" role="status"></div>
+<script src="scan.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
