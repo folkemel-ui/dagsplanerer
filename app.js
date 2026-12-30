@@ -91,11 +91,16 @@ function cleanState(raw) {
   return {
     events: (Array.isArray(raw?.events) ? raw.events : []).map(cleanEvent).filter(Boolean),
     todos: (Array.isArray(raw?.todos) ? raw.todos : []).map(cleanTodo).filter(Boolean),
+    // Hva som er krysset av på huskelisten, bare for én dag om gangen
+    packed: isDate(raw?.packed?.date) && Array.isArray(raw.packed.ids)
+      ? { date: raw.packed.date, ids: raw.packed.ids.filter(id => typeof id === 'string') } : { date: '', ids: [] },
     settings: {
       theme: ['system', 'light', 'dark'].includes(s.theme) ? s.theme : DEFAULTS.theme,
       weekNumbers: typeof s.weekNumbers === 'boolean' ? s.weekNumbers : DEFAULTS.weekNumbers,
       pay: cleanPay(s.pay),
       travel: cleanTravel(s.travel),
+      checklist: (Array.isArray(s.checklist) ? s.checklist : []).filter(c => c && typeof c.text === 'string' && c.text.trim())
+        .map(c => ({ id: typeof c.id === 'string' && c.id ? c.id : newId(), text: c.text.trim() })),
       shiftTitle: typeof s.shiftTitle === 'string' && s.shiftTitle.trim() ? s.shiftTitle : DEFAULTS.shiftTitle,
       shiftColor: Object.hasOwn(COLORS, s.shiftColor) ? s.shiftColor : DEFAULTS.shiftColor,
       duration: [15, 30, 45, 60, 90, 120].includes(s.duration) ? s.duration : DEFAULTS.duration,
@@ -265,32 +270,76 @@ function nextShiftButton() {
       h('strong', { class: 'cap' }, `${day}${e.allDay ? '' : ` ${e.start}${e.end ? `–${e.end}` : ''}`}`)),
     until && h('span', { class: 'until' }, until));
 }
-/** Ugjorte gjøremål blir stående til de er gjort. Gjorte vises ut dagen de ble krysset av. */
-const todosOn = iso => state.todos.filter(t => !t.done || t.done === iso);
-let todoDraft = '';
-function todoSection(iso) {
-  const todos = todosOn(iso), left = todos.filter(t => !t.done).length;
-  const from = t => t.done || t.date >= iso ? null
-    : `Fra ${t.date === addDays(iso, -1) ? 'i går' : fmt(t.date, t.date > addDays(iso, -7) ? { weekday: 'long' } : { day: 'numeric', month: 'long' })}`;
+/** Dagens liste: ugjorte til og med i dag, og det som er krysset av i dag. Andre dager viser sine egne. */
+function todosOn(iso, today = todayISO()) {
+  return state.todos.filter(t => (t.done ? t.done === iso : iso === today ? t.date <= today : iso > today && t.date === iso));
+}
+let todoDraft = '', todoDate = '';
+
+function checkRow({ text, note, checked, focus, toggle, remove }) {
+  return h('li', { class: checked && 'done' },
+    h('label', {},
+      h('input', { type: 'checkbox', checked, 'data-focus': focus, onchange: ev => { toggle(ev.target.checked); save(); render(); } }),
+      h('span', {}, h('span', { class: 'text' }, text), note && h('small', {}, note))),
+    remove && h('button', { type: 'button', 'aria-label': `Slett ${text}`, title: 'Slett', onclick: remove }, '×'));
+}
+const todoRow = (t, note) => checkRow({
+  text: t.text, note, checked: !!t.done, focus: `todo-${t.id}`,
+  toggle: on => { t.done = on ? todayISO() : ''; },
+  remove: () => change('Gjøremålet er slettet', () => { state.todos = state.todos.filter(x => x.id !== t.id); }),
+});
+/** Skjema for nytt gjøremål. Uten fast dag får man velge dato. */
+function todoForm(fixedDay) {
+  const today = todayISO();
+  if (todoDate < today) todoDate = today;
   const input = h('input', {
     type: 'text', maxlength: '200', placeholder: 'Nytt gjøremål', 'aria-label': 'Nytt gjøremål', autocomplete: 'off',
     enterkeyhint: 'done', value: todoDraft, 'data-focus': 'todo-new', oninput: ev => { todoDraft = ev.target.value; },
   });
+  const date = !fixedDay && h('input', { type: 'date', 'aria-label': 'Dag', min: today, max: '2199-12-31', value: todoDate, 'data-focus': 'todo-date',
+    onchange: ev => { todoDate = isDate(ev.target.value) && ev.target.value >= todayISO() ? ev.target.value : todayISO(); ev.target.value = todoDate; } });
+  return h('form', { class: 'todo-new', onsubmit: ev => {
+    ev.preventDefault();
+    const day = fixedDay ?? (todoDate < todayISO() ? todayISO() : todoDate), todo = cleanTodo({ text: input.value, date: day });
+    if (todo) {
+      state.todos.push(todo);
+      if (!save()) return;
+      todoDraft = ''; todoDate = '';
+      render();
+      if (!fixedDay && day > todayISO()) toast(`Lagt til ${fmt(day, { weekday: 'long', day: 'numeric', month: 'long' })}`);
+    }
+    $(`#${tab} [data-focus="todo-new"]`).focus();
+  } }, input, date, h('button', { type: 'submit' }, 'Legg til'));
+}
+let upcomingOpen = false;
+function todoSection(iso) {
+  const todos = todosOn(iso), left = todos.filter(t => !t.done).length;
+  const from = t => t.done || t.date >= iso ? null
+    : `Fra ${t.date === addDays(iso, -1) ? 'i går' : fmt(t.date, t.date > addDays(iso, -7) ? { weekday: 'long' } : { day: 'numeric', month: 'long' })}`;
+  const upcoming = state.todos.filter(t => !t.done && t.date > iso).sort((a, b) => a.date.localeCompare(b.date));
+  const when = t => t.date === addDays(iso, 1) ? 'I morgen' : fmt(t.date, { weekday: 'long', day: 'numeric', month: 'long' });
   return h('section', { class: 'todos' },
     h('h2', {}, 'Gjøremål', todos.length > 0 && h('small', {}, left ? `${left} igjen` : 'Alt er gjort')),
-    todos.length > 0 && h('ul', {}, todos.map(t => h('li', { class: t.done && 'done' },
-      h('label', {},
-        h('input', { type: 'checkbox', checked: !!t.done, 'data-focus': `todo-${t.id}`,
-          onchange: ev => { t.done = ev.target.checked ? todayISO() : ''; save(); renderToday(); } }),
-        h('span', {}, h('span', { class: 'text' }, t.text), from(t) && h('small', {}, from(t)))),
-      h('button', { type: 'button', 'aria-label': `Slett ${t.text}`, title: 'Slett',
-        onclick: () => change('Gjøremålet er slettet', () => { state.todos = state.todos.filter(x => x.id !== t.id); }) }, '×')))),
-    h('form', { class: 'todo-new', onsubmit: ev => {
-      ev.preventDefault();
-      const todo = cleanTodo({ text: input.value, date: todayISO() });
-      if (todo) { state.todos.push(todo); if (!save()) return; todoDraft = ''; renderToday(); }
-      $('#today [data-focus="todo-new"]').focus();
-    } }, input, h('button', { type: 'submit' }, 'Legg til')));
+    todos.length > 0 && h('ul', {}, todos.map(t => todoRow(t, from(t)))),
+    todoForm(),
+    upcoming.length > 0 && h('details', { open: upcomingOpen, ontoggle: ev => { upcomingOpen = ev.target.open; } },
+      h('summary', { 'data-focus': 'todo-upcoming' }, `Kommende (${upcoming.length})`),
+      h('ul', { class: 'cap-notes' }, upcoming.map(t => todoRow(t, when(t))))));
+}
+
+/* Huskeliste: vises på vaktdager til vakten er ferdig */
+function checklistSection(iso) {
+  const items = state.settings.checklist, now = nowTime();
+  const active = e => isShift(e) && (e.allDay || !e.end || !!e.endsNext || e.end > now);
+  if (!items.length || !eventsOn(iso).some(active)) return null;
+  const packed = state.packed.date === iso ? state.packed.ids : [];
+  const left = items.filter(c => !packed.includes(c.id)).length;
+  return h('section', { class: 'todos' },
+    h('h2', {}, 'Husk til vakten', h('small', {}, left ? `${left} igjen` : 'Alt er med')),
+    h('ul', {}, items.map(c => checkRow({
+      text: c.text, checked: packed.includes(c.id), focus: `pack-${c.id}`,
+      toggle: on => { state.packed = { date: iso, ids: packed.filter(id => id !== c.id).concat(on ? c.id : []) }; },
+    }))));
 }
 function renderToday() {
   const active = document.activeElement, focus = $('#today').contains(active) && active.dataset.focus;
@@ -315,7 +364,7 @@ function renderToday() {
     h('div', {}, nextShiftButton(), travelCard(), events.length ? list : h('div', { class: 'empty' },
       h('p', {}, 'Ingenting er planlagt i dag.'),
       h('button', { type: 'button', onclick: () => { select(iso); showTab('calendar'); } }, 'Åpne kalenderen')),
-      todoSection(iso)));
+      checklistSection(iso), todoSection(iso)));
   if (focus) $('#today').querySelector(`[data-focus="${focus}"]`)?.focus({ preventScroll: true });
 }
 
@@ -339,9 +388,9 @@ function renderCalendar() {
   do {
     if (weeks) grid.append(h('div', { class: 'week' }, String(weekNumber(iso))));
     for (let i = 0; i < 7; i++, iso = addDays(iso, 1)) {
-      const day = iso, events = eventsOn(day);
+      const day = iso, events = eventsOn(day), todos = todosOn(day).filter(t => !t.done).length;
       const label = [fmt(day, { weekday: 'long', day: 'numeric', month: 'long' }), holiday(day),
-        events.length ? `${events.length} ${events.length === 1 ? 'avtale' : 'avtaler'}` : ''].filter(Boolean).join(', ');
+        events.length ? `${events.length} ${events.length === 1 ? 'avtale' : 'avtaler'}` : '', todos ? `${todos} gjøremål` : ''].filter(Boolean).join(', ');
       grid.append(h('button', {
         type: 'button', 'data-focus': day, 'aria-label': label, title: holiday(day), 'aria-pressed': String(day === selected),
         'aria-current': day === today && 'date',
@@ -352,11 +401,12 @@ function renderCalendar() {
         h('span', { class: `n${isRed(day) ? ' red' : ''}` }, String(parse(day).getDate())),
         h('span', { class: 'chips' },
           events.slice(0, 4).map(e => h('span', { class: 'chip', color: e.color }, e.title)),
-          events.length > 3 && h('span', { class: 'more' }, `+${events.length - 2} til`))));
+          events.length > 3 && h('span', { class: 'more' }, `+${events.length - 2} til`),
+          todos > 0 && h('span', { class: 'todo-mark' }, `${todos} gjøremål`))));
     }
   } while (iso.startsWith(month));
 
-  const events = eventsOn(selected);
+  const events = eventsOn(selected), todos = todosOn(selected);
   $('#calendar').replaceChildren(
     h('header', { class: 'cal-head' },
       h('h1', { class: 'cap' }, fmt(`${month}-01`, { month: 'long', year: 'numeric' })),
@@ -370,12 +420,31 @@ function renderCalendar() {
         h('h2', { class: 'cap' }, fmt(selected, { weekday: 'long', day: 'numeric', month: 'long' }),
           holiday(selected) && h('small', { class: 'red' }, holiday(selected))),
         events.length ? h('ul', { class: 'agenda' }, events.map(e => eventButton(e, selected, false)))
-          : h('p', { class: 'empty' }, 'Ingen avtaler denne dagen.')),
+          : h('p', { class: 'empty' }, 'Ingen avtaler denne dagen.'),
+        (todos.length > 0 || selected >= today) && h('section', { class: 'todos' },
+          h('h3', {}, 'Gjøremål'),
+          todos.length > 0 && h('ul', {}, todos.map(t => todoRow(t))),
+          selected >= today && todoForm(selected))),
       payPanel() ?? ''));
   if (focus) $('#calendar').querySelector(`[data-focus="${focus}"]`)?.focus({ preventScroll: true });
 }
 
 /* ---------- Fane 3: Innstillinger ---------- */
+function checklistSettings() {
+  const list = state.settings.checklist;
+  const input = h('input', { type: 'text', maxlength: '100', placeholder: 'For eksempel nøkler', 'aria-label': 'Ny ting på huskelisten', autocomplete: 'off', enterkeyhint: 'done' });
+  return h('div', { class: 'group', id: 'checklist-settings' },
+    h('p', { class: 'setting hint' }, 'Vises på I dag-fanen når du har vakt, med ny avkryssing hver gang.'),
+    list.map(c => h('div', { class: 'setting' }, h('span', {}, c.text),
+      h('button', { type: 'button', class: 'danger', 'aria-label': `Fjern ${c.text}`,
+        onclick: () => change('Fjernet fra huskelisten', () => { state.settings.checklist = state.settings.checklist.filter(x => x.id !== c.id); }) }, 'Fjern'))),
+    h('form', { class: 'setting todo-new', onsubmit: ev => {
+      ev.preventDefault();
+      const text = input.value.trim();
+      if (text) { list.push({ id: newId(), text }); save(); renderSettings(); }
+      $('#checklist-settings input').focus();
+    } }, input, h('button', { type: 'submit' }, 'Legg til')));
+}
 function paySettings() {
   const pay = state.settings.pay;
   /** Tallfelt som godtar både komma og punktum. */
@@ -431,6 +500,8 @@ function renderSettings() {
         choice('duration', [[15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 time'], [90, '1,5 timer'], [120, '2 timer']], Number))),
     h('h2', {}, 'Lønn'),
     paySettings(),
+    h('h2', {}, 'Huskeliste for vakter'),
+    checklistSettings(),
     h('h2', {}, 'Reise til jobb'),
     travelSettings(),
     h('h2', {}, 'Data'),
@@ -668,7 +739,7 @@ function refreshToday() {
   if (tab !== 'today' || dialog.open) return;
   const active = document.activeElement;
   // Ikke tegn på nytt mens noen skriver, eller når fokus ikke kan settes tilbake
-  if ($('#today').contains(active) && (!active.dataset.focus || active.type === 'text')) return;
+  if ($('#today').contains(active) && (!active.dataset.focus || ['text', 'date'].includes(active.type))) return;
   renderToday();
 }
 setInterval(tick, 5000);

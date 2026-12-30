@@ -112,8 +112,14 @@ main { max-width: 1120px; margin: 0 auto; padding: calc(24px + env(safe-area-ins
 .todos label small { display: block; font-size: .875rem; color: var(--muted); }
 .todos .done .text { color: var(--muted); text-decoration: line-through; }
 .todos li button { flex: none; width: 48px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 1.375rem; }
-.todo-new { display: flex; gap: 8px; }
+.todo-new { display: flex; flex-wrap: wrap; gap: 8px; }
 .todo-new input { flex: 1; min-width: 0; }
+.todo-new input[type=text]:has(+ input[type=date]) { flex: 1 1 100%; }
+.setting.todo-new input { width: auto; }
+.todos h3 { font-size: 1.0625rem; margin-bottom: 8px; }
+.todos summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.cap-notes small::first-letter { text-transform: uppercase; }
+.day-panel .todos { margin-top: 20px; }
 .todo-new button { flex: none; }
 
 /* Kalender */
@@ -139,6 +145,7 @@ main { max-width: 1120px; margin: 0 auto; padding: calc(24px + env(safe-area-ins
 .chips { display: flex; justify-content: center; gap: 3px; width: 100%; }
 .chip { width: 7px; height: 7px; border-radius: 2px; background: var(--c); font-size: 0; }
 .more { display: none; }
+.todo-mark { width: 7px; height: 7px; border: 1.5px solid var(--muted); border-radius: 2px; font-size: 0; }
 .day-panel { margin-top: 28px; }
 .day-panel h2 { margin-bottom: 12px; }
 .day-panel h2 small { display: block; font-size: .9375rem; font-weight: 400; margin-top: 2px; }
@@ -232,6 +239,7 @@ form { display: grid; gap: 16px; }
   .chip { width: 100%; height: auto; background: none; border-left: 4px solid var(--c); border-radius: 2px; padding-left: 5px; font-size: .75rem; line-height: 1.35; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chip:nth-child(n+4) { display: none; }
   .chips:has(.chip:nth-child(4)) .chip:nth-child(3) { display: none; }
+  .todo-mark { width: 100%; height: auto; border: 0; padding-left: 9px; font-size: .75rem; line-height: 1.35; text-align: left; color: var(--muted); }
   .more { display: block; font-size: .75rem; text-align: left; color: var(--muted); }
 }
 @media (min-width: 800px) and (max-width: 1050px) {
