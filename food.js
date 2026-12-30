@@ -120,6 +120,17 @@ function setHabit(id, iso, on) {
 const weekOf = iso => [0, 1, 2, 3, 4, 5, 6].map(n => addDays(mondayOf(iso), n));
 const habitCount = (id, week) => week.filter(iso => habitDone(id, iso)).length;
 
+const ringShown = new Map();
+/** Ring som fylles mot ukemålet, med hake når det er nådd. Teksten ved siden av sier det samme. */
+function habitRing(id, n, goal) {
+  const part = Math.min(1, n / goal), before = ringShown.get(id) ?? part, box = document.createElement('template');
+  box.innerHTML = `<svg class="ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16"/>${part ? `<circle class="full" cx="20" cy="20" r="16" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${100 - part * 100}"/>` : ''}${
+    part === 1 ? '<path d="M14 20.5l4.2 4.2 8-9"/>' : `<text x="20" y="20">${n}</text>`}</svg>`;
+  ringShown.set(id, part);
+  if (part && before !== part && !calm.matches) box.content.querySelector('.full').animate([{ strokeDashoffset: 100 - before * 100 }, { strokeDashoffset: 100 - part * 100 }], { duration: 500, easing: 'ease-out' });
+  return box.content.firstChild;
+}
+
 function habitSection(iso) {
   const { habits } = state.settings;
   if (!habits.length) return h('section', { class: 'todos' }, h('h2', {}, 'Vaner'), emptyList('Legg inn noe du vil gjøre fast, så ser du hvordan det går fra uke til uke.', 'Legg inn vaner', 'habits'));
@@ -127,7 +138,7 @@ function habitSection(iso) {
   const status = x => { const n = habitCount(x.id, week); return `${n} av ${x.goal} denne uka${n >= x.goal ? ', målet er nådd' : ''}`; };
   return h('section', { class: 'todos' },
     h('h2', {}, 'Vaner'),
-    h('ul', {}, habits.map(x => checkRow({ text: x.text, note: status(x), checked: habitDone(x.id, iso), focus: `habit-${x.id}`, toggle: on => setHabit(x.id, iso, on) }))),
+    h('ul', {}, habits.map(x => checkRow({ text: x.text, note: status(x), checked: habitDone(x.id, iso), focus: `habit-${x.id}`, action: habitRing(x.id, habitCount(x.id, week), x.goal), toggle: on => setHabit(x.id, iso, on) }))),
     h('div', { class: 'habit-overview' },
       h('table', { class: 'habit-week' },
         h('caption', {}, `Uke ${weekNumber(shown[0])}`),

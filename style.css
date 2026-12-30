@@ -41,6 +41,8 @@ body { margin: 0; background: var(--bg); color: var(--ink); }
 h1, h2, h3, p { margin: 0; }
 h2 { font-size: 1.25rem; line-height: 1.25; }
 button, input, select, textarea { font: inherit; color: inherit; }
+/* Runde tall og titler på iPhone og Mac. Andre maskiner bruker sin vanlige skrift. */
+h1, h2, .day-number, .next-up p, .travel-head strong { font-family: ui-rounded, "SF Pro Rounded", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
 button {
   min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 8px;
   background: var(--surface); cursor: pointer;
@@ -99,7 +101,8 @@ main { max-width: 1120px; margin: 0 auto; padding: calc(24px + env(safe-area-ins
 .swatch { flex: none; width: 12px; height: 12px; margin-top: .35em; border-radius: 3px; background: var(--c); }
 .event .note { white-space: pre-line; overflow-wrap: anywhere; color: var(--muted); font-size: .9375rem; margin-top: 2px; }
 .event .status { font-size: .875rem; font-weight: 600; margin-top: 2px; }
-.event.past { background: none; }
+.event { background: color-mix(in srgb, var(--c) 11%, var(--surface)); border-color: color-mix(in srgb, var(--c) 35%, var(--line)); }
+.event.past { background: none; border-color: var(--line); }
 .event.past .title, .event.past .time { color: var(--muted); font-weight: 400; }
 .event.current { border: 2px solid var(--accent); }
 .now { display: flex; align-items: center; gap: 12px; color: var(--accent); font-size: .875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -108,7 +111,10 @@ main { max-width: 1120px; margin: 0 auto; padding: calc(24px + env(safe-area-ins
 .empty button { margin-top: 14px; color: var(--ink); }
 
 /* Det neste du skal */
+.greeting { margin-bottom: 14px; font-size: 1.0625rem; }
 .next-up { margin-bottom: 20px; }
+.countdown { height: 5px; margin-top: 10px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.countdown span { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
 .next-up p { font-size: 2rem; line-height: 1.15; font-weight: 700; letter-spacing: -.015em; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .next-up small { display: block; font-size: .9375rem; color: var(--muted); }
 
@@ -256,6 +262,10 @@ li.done .text { color: var(--muted); text-decoration-color: currentColor; }
 .menu-day .cap { flex: none; width: 4.75rem; }
 .menu-day .cap::first-letter { text-transform: uppercase; }
 .menu-day select { flex: 1; min-width: 0; }
+.ring { flex: none; width: 40px; height: 40px; margin-right: 14px; fill: none; stroke: var(--line); stroke-width: 4; }
+.ring .full { stroke: var(--accent); stroke-linecap: round; transform: rotate(-90deg); transform-origin: center; }
+.ring path { stroke: var(--accent); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.ring text { fill: var(--ink); stroke: none; font-size: 14px; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
 .habit-week { width: 100%; margin-bottom: 12px; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); }
 .habit-week caption { padding-bottom: 8px; text-align: left; color: var(--muted); }
 .habit-week th { padding: 8px 0; font-size: .875rem; font-weight: 400; color: var(--muted); }
@@ -373,6 +383,8 @@ input[type=checkbox]::after {
 }
 input[type=checkbox]:checked::after { clip-path: inset(0); }
 @media (forced-colors: active) { input[type=checkbox] { appearance: auto; } input[type=checkbox]::after { content: none; } }
+dialog[open], dialog[open]::backdrop { animation: enter .2s ease-out; }
+@keyframes enter { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }
 textarea { resize: vertical; display: block; }
 dialog { width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); }

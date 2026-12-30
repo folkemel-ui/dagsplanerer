@@ -6,6 +6,28 @@ const approxClock = p => `${p.approx ? 'ca. ' : ''}${clock(p.time)}`;
 
 /* ---------- Det neste du skal ---------- */
 /** Første ting som ikke har begynt, stort øverst. «items» er dagens tidslinje, sortert på tid. */
+/** Hilsen etter klokka, og hvor lenge du har fri. */
+function greeting(iso, now = Date.now()) {
+  const hour = new Date(now).getHours(), { name } = state.settings, evening = hour >= 18;
+  const shifts = [addDays(iso, -1), iso].flatMap(day => timedShifts(day).map(e => ({ start: at(day, e.start), end: e.end ? shiftEnd(e, day) : null })));
+  const working = shifts.some(s => s.start <= now && now < s.end), events = eventsOn(iso), timed = events.filter(e => !e.allDay);
+  const next = timed.filter(e => at(iso, e.start) > now).sort((a, b) => a.start.localeCompare(b.start))[0];
+  const busy = timed.some(e => at(iso, e.start) <= now && (!e.end || now < shiftEnd(e, iso)));
+  let status = '';
+  if (working) status = 'God vakt!';
+  else if (busy) status = '';
+  else if (next) {
+    const until = isShift(next) ? leaveFor(next, iso, true) : { time: at(iso, next.start) };
+    if (until.time > now) status = `Du har fri til ${approxClock(until)}.`;
+  } else if (shifts.some(s => s.end > at(iso, '00:00') && s.end <= now)) status = 'Du er ferdig på jobb for i dag.';
+  else if (evening) status = 'Kvelden er fri.';
+  else if (timed.length) status = 'Resten av dagen er fri.';
+  else if (!events.length) status = 'Du har fri i dag.';
+  if (!status && !name) return null;
+  const hello = hour >= 5 && hour < 10 ? 'God morgen' : evening ? 'God kveld' : 'Hei';
+  return h('p', { class: 'greeting' }, `${hello}${name && `, ${name}`}. ${status}`.trim());
+}
+
 function nextUp(items, iso, now = Date.now()) {
   const leave = currentLeave(now), near = leave && leave.time < at(addDays(iso, 1), '04:00');
   const list = items.filter(x => x.label && x.time > now && !(near && leave.work && x.label === 'Gå hjemmefra'));
@@ -19,7 +41,9 @@ function nextUp(items, iso, now = Date.now()) {
   return h('section', { class: 'next-up' },
     h('small', {}, running ? `Nå: ${running}. Neste:` : 'Neste'),
     h('p', {}, wait <= 0 ? 'Gå nå' : `${next.label} ${soon ? `om ${next.approx ? 'ca. ' : ''}${remaining(wait)}` : `kl. ${approxClock(next)}`}`),
-    (soon || next.note) && h('small', {}, [soon && `Kl. ${approxClock(next)}`, next.note].filter(Boolean).join(', ')));
+    (soon || next.note) && h('small', {}, [soon && `Kl. ${approxClock(next)}`, next.note].filter(Boolean).join(', ')),
+    // Den siste timen krymper linjen mot null
+    wait > 0 && wait <= 60 && h('div', { class: 'countdown', 'aria-hidden': 'true' }, h('span', { style: `width:${(wait / 60 * 100).toFixed(1)}%` })));
 }
 
 /* ---------- Dagen som en stripe ---------- */
@@ -131,7 +155,7 @@ function renderLists() {
   $('#lists').replaceChildren(
     h('h1', {}, 'Lister'),
     h('div', { class: 'view-switch', role: 'group', 'aria-label': 'Liste' }, Object.entries(LIST_VIEWS).map(([v, text]) =>
-      h('button', { type: 'button', 'data-focus': `view-${v}`, 'aria-pressed': String(v === view), onclick: () => { state.settings.listView = v; save(); renderLists(); } }, text))),
+      h('button', { type: 'button', 'data-focus': `view-${v}`, 'aria-pressed': String(v === view), onclick: () => { openList(v); } }, text))),
     sections[view]());
   if (focus) $('#lists').querySelector(`[data-focus="${focus}"]`)?.focus({ preventScroll: true });
 }
@@ -195,7 +219,7 @@ function moveTodo(t, date) {
     () => { state.todos.find(x => x.id === t.id).date = date; });
 }
 const todoMenuButton = t => h('button', { type: 'button', 'aria-label': `Flytt eller slett ${t.text}`, title: 'Flytt eller slett', 'aria-expanded': String(movingTodo === t.id), 'data-focus': `move-${t.id}`,
-  onclick: () => { movingTodo = movingTodo === t.id ? '' : t.id; movingDate = ''; render(); } }, '⋯');
+  onclick: () => { movingTodo = movingTodo === t.id ? '' : t.id; movingDate = ''; render(); appear(document.querySelector(`#${tab} .move`)); } }, '⋯');
 function todoMenu(t) {
   if (movingTodo !== t.id) return null;
   const today = todayISO(), tomorrow = addDays(today, 1);

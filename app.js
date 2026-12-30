@@ -50,7 +50,7 @@ const KEY = 'dagsplanerer.v1';
 const COLORS = { blue: 'Blå', green: 'Grønn', yellow: 'Gul', orange: 'Oransje', plum: 'Plomme', grey: 'Grå' };
 const ACCENTS = { blue: 'Dyp blå', petrol: 'Petrol', forest: 'Skoggrønn', plum: 'Plomme', neutral: 'Nøytral' };
 const REPEATS = ['none', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly'];
-const DEFAULTS = { theme: 'system', weekNumbers: true, duration: 60, shiftTitle: 'Jobb', shiftColor: 'green', calendarView: 'month', listView: 'todos', accent: 'blue' };
+const DEFAULTS = { theme: 'system', weekNumbers: true, duration: 60, shiftTitle: 'Jobb', shiftColor: 'green', calendarView: 'month', listView: 'todos', accent: 'blue', name: '' };
 const RULE_DAYS = { all: 'Alle dager', weekdays: 'Mandag–fredag', saturday: 'Lørdag', red: 'Søn- og helligdag' };
 const isDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && toISO(parse(v)) === v;
 const isTime = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
@@ -103,6 +103,7 @@ function cleanState(raw) {
       weekNumbers: typeof s.weekNumbers === 'boolean' ? s.weekNumbers : DEFAULTS.weekNumbers,
       calendarView: ['month', 'week'].includes(s.calendarView) ? s.calendarView : DEFAULTS.calendarView,
       listView: Object.hasOwn(LIST_VIEWS, s.listView) ? s.listView : DEFAULTS.listView,
+      name: typeof s.name === 'string' ? s.name.trim().slice(0, 30) : '',
       accent: Object.hasOwn(ACCENTS, s.accent) ? s.accent : DEFAULTS.accent,
       pay: cleanPay(s.pay),
       travel: cleanTravel(s.travel),
@@ -190,7 +191,7 @@ function eventButton(e, iso, live) {
   const past = live && !e.allDay && (e.end || e.start) <= now;
   const current = live && !e.allDay && e.end && e.start <= now && now < e.end;
   return h('li', {}, h('button', {
-    type: 'button', class: `event${past ? ' past' : ''}${current ? ' current' : ''}`, onclick: () => openEditor(e, iso),
+    type: 'button', color: e.color, class: `event${past ? ' past' : ''}${current ? ' current' : ''}`, onclick: () => openEditor(e, iso),
   },
     h('span', { class: 'time' }, e.allDay ? 'Hele dagen' : e.start, e.end && h('small', {}, `til ${e.end}`)),
     h('span', {},
@@ -396,7 +397,7 @@ function renderToday() {
         h('p', {}, fmt(iso, { day: 'numeric', month: 'long', year: 'numeric' })),
         state.settings.weekNumbers && h('p', { class: 'muted' }, `Uke ${weekNumber(iso)}`),
         holiday(iso) && h('p', { class: 'red' }, holiday(iso)))),
-    h('div', {}, nextUp(items, iso), dayStripe(iso), topCard(), shortNightNotes(), items.length ? list : h('div', { class: 'empty' },
+    h('div', {}, greeting(iso), nextUp(items, iso), dayStripe(iso), topCard(), shortNightNotes(), items.length ? list : h('div', { class: 'empty' },
       h('p', {}, 'Ingenting er planlagt i dag.'),
       h('button', { type: 'button', onclick: () => { select(iso); showTab('calendar'); } }, 'Åpne kalenderen')),
       checklistSection(iso), listSummary(iso)));
@@ -559,6 +560,8 @@ function generalSettings() {
     h('fieldset', { class: 'setting colors accents' }, h('legend', {}, 'Hovedfarge'), Object.entries(ACCENTS).map(([key, name]) =>
       h('label', { class: 'color', color: `accent-${key}`, title: name },
         h('input', { type: 'radio', name: 'accent', value: key, 'aria-label': name, checked: key === s.accent, onchange: () => set('accent', key) }), h('span')))),
+    h('label', { class: 'setting' }, h('span', {}, 'Navn i hilsenen'),
+      h('input', { type: 'text', class: 'fit', maxlength: '30', autocomplete: 'off', placeholder: 'Valgfritt', value: s.name, onchange: ev => set('name', ev.target.value.trim()) })),
     h('label', { class: 'setting' }, h('span', {}, 'Vis ukenummer'),
       h('input', { type: 'checkbox', checked: s.weekNumbers, onchange: ev => set('weekNumbers', ev.target.checked) })),
     h('label', { class: 'setting' }, h('span', {}, 'Varighet på nye avtaler'),
@@ -823,6 +826,16 @@ function render() {
   applyTheme();
   ({ today: renderToday, lists: renderLists, calendar: renderCalendar, settings: renderSettings })[tab]();
 }
+/** Lar noe som nettopp ble åpnet, komme mykt inn. */
+function appear(el) {
+  if (el && !calm.matches) el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' });
+}
+// Bare når noen trykker, ikke når siden tegnes på nytt
+document.addEventListener('click', ev => {
+  const box = ev.target.closest('summary')?.parentElement;
+  if (box && !box.open) requestAnimationFrame(() => { if (box.open) for (const el of box.children) if (!el.matches('summary')) appear(el); });
+});
+let shownPage = '';
 function showTab(name) {
   tab = name;
   for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== name;
@@ -831,6 +844,9 @@ function showTab(name) {
   }
   $('#add').hidden = name === 'settings';
   render();
+  const page = [name, name === 'settings' && settingsPage, name === 'lists' && state.settings.listView].join();
+  if (page !== shownPage) appear($(`#${name}`));
+  shownPage = page;
   scrollTo(0, 0);
 }
 for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => { settingsPage = ''; showTab(b.dataset.tab); });
