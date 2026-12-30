@@ -550,6 +550,7 @@ function settingsPages() {
     travel: ['Reise til jobb', home && work ? `${home.name} til ${work.name}` : 'Ikke satt opp', travelSettings],
     pay: ['Lønn', s.pay.rate > 0 ? `${s.pay.rate.toLocaleString('nb-NO')} kr i timen` : 'Timesats mangler', paySettings],
     checklist: ['Huskeliste for vakter', count(s.checklist.length, 'ting', 'ting'), checklistSettings],
+    calendar: ['Varsler på iPhone', 'Prøve med én avtale', calendarSettings],
     general: ['Utseende og kalender', { system: 'Følger systemet', light: 'Lyst', dark: 'Mørkt' }[s.theme], generalSettings],
     data: ['Data', 'Sikkerhetskopi og sletting', dataSettings],
   };

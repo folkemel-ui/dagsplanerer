@@ -301,6 +301,8 @@ li.done .text { color: var(--muted); text-decoration-color: currentColor; }
 .sums dt { flex: none; width: 6.5rem; color: var(--muted); }
 .sums dd { margin: 0; }
 .sums small { display: block; font-size: .875rem; }
+.setting.guide { display: block; margin: 0; padding-left: 2.4em; }
+.guide li { padding: 5px 0; }
 .todos .stock { justify-content: space-between; gap: 12px; padding: 8px 12px 8px 16px; }
 .todos .stock small { display: block; font-size: .875rem; color: var(--muted); }
 .todos .stock button { flex: none; width: auto; padding: 0 14px; border: 1px solid var(--line); color: var(--ink); font-size: 1rem; }
