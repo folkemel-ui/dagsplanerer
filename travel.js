@@ -16,6 +16,7 @@ function cleanTravel(t) {
 }
 
 /* ---------- Hvilken reise er aktuell nå? ---------- */
+const shiftEnd = (e, iso) => (e.endsNext ? at(addDays(iso, 1), e.endsNext) : e.end === '23:59' ? at(addDays(iso, 1), '00:00') : at(iso, e.end));
 /** Hjem fra vakten som pågår (og 90 min etter), ellers til neste vakt den kommende uka. */
 function currentJourney(now = Date.now()) {
   const t = state.settings.travel;
@@ -23,13 +24,13 @@ function currentJourney(now = Date.now()) {
   const today = toISO(new Date(now));
   for (const iso of [addDays(today, -1), today]) for (const e of state.events.filter(isShift)) {
     if (e.allDay || !e.end || !occursOn(e, iso)) continue;
-    const start = at(iso, e.start);
-    const end = e.endsNext ? at(addDays(iso, 1), e.endsNext) : e.end === '23:59' ? at(addDays(iso, 1), '00:00') : at(iso, e.end);
+    const start = at(iso, e.start), end = shiftEnd(e, iso);
     if (start <= now && now < end + 90 * MIN) return { dir: 'home', shift: end, from: t.work, to: t.home, before: t.walkWork, after: t.walkHome };
   }
   const next = nextShift(today, clock(now));
   if (!next || next.event.allDay || next.days > 7) return null;
-  return { dir: 'work', shift: at(next.iso, next.event.start), from: t.home, to: t.work, before: t.walkHome, after: t.walkWork, early: t.early };
+  return { dir: 'work', shift: at(next.iso, next.event.start), from: t.home, to: t.work, before: t.walkHome, after: t.walkWork, early: t.early,
+    shiftEnd: next.event.end ? shiftEnd(next.event, next.iso) : null };
 }
 const journeyKey = j => [j.dir, j.shift, j.from.id, j.to.id, j.before, j.after, j.early].join('|');
 
@@ -143,6 +144,7 @@ function travelCard() {
     h('p', {}, `${j.dir === 'work' ? 'På jobb' : 'Hjemme'} ${clock(arrive)}`, warning && h('span', { class: 'red' }, ` · ${warning}`)),
     underway.length > 0 && h('p', { class: 'muted' }, `Allerede på vei? Fra ${best.legs.find(l => l.name).from}: ${underway.map(t => { const l = t.legs.find(x => x.name); return `${l.name} ${clock(l.dep)}`; }).join(', ')}.`),
     late && h('p', { class: 'red' }, `${late.name} er ${late.late} min forsinket. Tidene over er oppdatert.`),
+    weatherSection(j, leave),
     others.length > 0 && h('details', { open: travelOpen, ontoggle: ev => { travelOpen = ev.target.open; } },
       h('summary', { 'data-focus': 'travel-more' }, 'Andre avganger'),
       h('ul', {}, others.map(t => h('li', {},
@@ -190,5 +192,5 @@ function travelSettings() {
     stopPicker('work', 'Holdeplass ved jobben'),
     minutes('walkWork', 'Gangtid ved jobben', 'Minutter mellom holdeplassen og jobben'),
     minutes('early', 'Framme før vakten', 'Minutter du vil ha å gå på'),
-    h('p', { class: 'setting hint' }, 'Holdeplassene og tidspunktet sendes til Entur for å finne avganger. Resten blir på denne enheten.'));
+    h('p', { class: 'setting hint' }, 'Holdeplassene og tidspunktet sendes til Entur for å finne avganger, og omtrentlig posisjon til MET for å hente været. Resten blir på denne enheten.'));
 }

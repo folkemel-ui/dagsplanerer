@@ -99,6 +99,10 @@ main { max-width: 1120px; margin: 0 auto; padding: calc(24px + env(safe-area-ins
 .stops { flex: 1 1 100%; display: grid; gap: 6px; }
 .stops button { text-align: left; }
 
+/* Vær */
+.weather { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.weather small { font-size: .8125rem; }
+
 /* Gjøremål */
 .todos { margin-top: 32px; }
 .todos h2 { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
