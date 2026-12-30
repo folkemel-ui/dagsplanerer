@@ -114,7 +114,7 @@ function planFields(t) {
       onchange: ev => { dishPickedAt = 0; t.minutes = Number(ev.target.value); save(); render(); } },
       h('option', { value: 0 }, 'Ikke valgt'), TODO_MINUTES.map(n => h('option', { value: n, selected: n === t.minutes }, remaining(n))))),
     h('small', {}, slots.length ? 'Da har du ledig tid:' : 'Fant ingen ledig tid den neste uka.'),
-    slots.map(s => h('button', { type: 'button', 'data-focus': `slot-${s.iso}-${s.time}`, onclick: () => set(`Planlagt ${dayName(s.iso)} kl. ${s.time}`, { date: s.iso, time: s.time }) },
+    slots.map(s => h('button', { type: 'button', 'data-focus': `slot-${s.iso}-${s.time}`, onclick: () => set(`Planlagt ${dayName(s.iso)} kl. ${s.time}`, { ...movedTo(t, s.iso), time: s.time }) },
       `${capital(dayName(s.iso))} ${s.time}`)),
     t.time && h('button', { type: 'button', 'data-focus': 'slot-clear', onclick: () => set('Klokkeslettet er fjernet', { time: '' }) }, 'Fjern klokkeslett'));
 }

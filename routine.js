@@ -157,7 +157,7 @@ function routineRow(kind, title, steps, start, iso, now) {
     const from = clock(time);
     time += s.minutes * MIN;
     return checkRow({ text: s.text, note: s.minutes ? `${from}, ${s.minutes} min` : from, checked: done.includes(s.id), focus: `step-${s.id}`,
-      toggle: on => { state.routineDone = ticked(state.routineDone, iso, s.id, on); } });
+      toggle: on => { state.routineDone = ticked(state.routineDone, iso, s.id, on); if (kind === 'morning') learnStep(steps, s.id, on); } });
   });
   return h('li', { class: `routine ${end < now ? 'past' : ''}` },
     h('details', { open: routineOpen[kind] ?? (now > start - 60 * MIN && now < end + 30 * MIN) },

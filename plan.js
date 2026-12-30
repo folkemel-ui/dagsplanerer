@@ -128,6 +128,7 @@ function topCard(today = todayISO(), now = nowTime()) {
   const parts = [
     j?.dir === 'home' && h('div', {}, h('small', { class: 'muted' }, 'Reis hjem'), travelBody(j)),
     next?.days === 0 && nextPart,
+    walkPart(),
     evening && tomorrowPart(addDays(today, 1), nextTomorrow ? work : null),
     next?.days !== 0 && nextPart,
   ].filter(Boolean);
@@ -217,7 +218,7 @@ let movingTodo = '', movingDate = '';
 function moveTodo(t, date) {
   movingTodo = '';
   change(`Flyttet til ${date === todayISO() ? 'i dag' : date === addDays(todayISO(), 1) ? 'i morgen' : fmt(date, { weekday: 'long', day: 'numeric', month: 'long' })}`,
-    () => { Object.assign(state.todos.find(x => x.id === t.id), { date, time: '' }); });
+    () => { const x = state.todos.find(x => x.id === t.id); Object.assign(x, movedTo(x, date), { time: '' }); });
 }
 const todoMenuButton = t => h('button', { type: 'button', 'aria-label': `Flytt eller slett ${t.text}`, title: 'Flytt eller slett', 'aria-expanded': String(movingTodo === t.id), 'data-focus': `move-${t.id}`,
   onclick: () => { movingTodo = movingTodo === t.id ? '' : t.id; movingDate = ''; render(); appear(document.querySelector(`#${tab} .move`)); } }, '⋯');

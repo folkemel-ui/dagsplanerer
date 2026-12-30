@@ -87,7 +87,8 @@ const TODO_MINUTES = [15, 30, 45, 60, 90, 120];
 function cleanTodo(t) {
   if (!t || typeof t.text !== 'string' || !t.text.trim() || !isDate(t.date)) return null;
   return { id: typeof t.id === 'string' && t.id ? t.id : newId(), text: t.text.trim(), date: t.date, done: isDate(t.done) ? t.done : '',
-    time: isTime(t.time) ? t.time : '', minutes: TODO_MINUTES.includes(t.minutes) ? t.minutes : 0 }; // valgfritt klokkeslett og varighet
+    time: isTime(t.time) ? t.time : '', minutes: TODO_MINUTES.includes(t.minutes) ? t.minutes : 0, // valgfritt klokkeslett og varighet
+    moved: isMinutes(t.moved, 9999) ? t.moved : 0, asked: isMinutes(t.asked, 9999) ? t.asked : 0 }; // ganger utsatt, og hvor mange det var da appen sist spurte
 }
 const cleanTicks = t => (isDate(t?.date) && Array.isArray(t.ids) ? { date: t.date, ids: t.ids.filter(id => typeof id === 'string') } : { date: '', ids: [] });
 function cleanState(raw) {
@@ -98,6 +99,7 @@ function cleanState(raw) {
     // Hva som er krysset av på huskelisten og morgenrutinen, bare for én dag om gangen
     packed: cleanTicks(raw?.packed),
     routineDone: cleanTicks(raw?.routineDone),
+    learn: cleanLearn(raw?.learn),
     food: cleanFood(raw?.food),
     habitLog: cleanHabitLog(raw?.habitLog),
     settings: {
@@ -321,7 +323,7 @@ function finishTodo(t, on) {
 /** «Kl. 10:00, 30 min». Klokkeslettet gjelder bare dagen det ble satt for. */
 const todoWhen = t => (t.done ? '' : [t.time && t.date >= todayISO() && `kl. ${t.time}`, t.minutes > 0 && remaining(t.minutes)].filter(Boolean).join(', '));
 const todoRow = (t, note) => checkRow({
-  text: t.text, note: note || todoWhen(t) ? capital([note, todoWhen(t)].filter(Boolean).join(', ')) : null, checked: !!t.done, focus: `todo-${t.id}`, action: todoMenuButton(t), below: todoMenu(t),
+  text: t.text, note: note || todoWhen(t) ? capital([note, todoWhen(t)].filter(Boolean).join(', ')) : null, checked: !!t.done, focus: `todo-${t.id}`, action: todoMenuButton(t), below: todoMenu(t) || stuckNote(t),
   toggle: on => finishTodo(t, on),
 });
 /** Skjema for nytt gjøremål. Uten fast dag får man velge dato. */
@@ -408,7 +410,7 @@ function renderToday() {
         h('p', {}, fmt(iso, { day: 'numeric', month: 'long', year: 'numeric' })),
         state.settings.weekNumbers && h('p', { class: 'muted' }, `Uke ${weekNumber(iso)}`),
         holiday(iso) && h('p', { class: 'red' }, holiday(iso)))),
-    h('div', {}, greeting(iso), nextUp(items, iso), dayStripe(iso), topCard(), weekReview(iso, now), shortNightNotes(), items.length ? list : h('div', { class: 'empty' }, picture('fri-dag'),
+    h('div', {}, greeting(iso), nextUp(items, iso), dayStripe(iso), topCard(), weekReview(iso, now), learnNote(), shortNightNotes(), items.length ? list : h('div', { class: 'empty' }, picture('fri-dag'),
       h('p', {}, 'Ingenting er planlagt i dag.'),
       h('button', { type: 'button', onclick: () => { select(iso); showTab('calendar'); } }, 'Åpne kalenderen')),
       checklistSection(iso), listSummary(iso)));
