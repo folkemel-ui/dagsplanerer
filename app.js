@@ -49,7 +49,7 @@ const isRed = iso => parse(iso).getDay() === 0 || !!holiday(iso);
 const KEY = 'dagsplanerer.v1';
 const COLORS = { blue: 'Blå', green: 'Grønn', yellow: 'Gul', orange: 'Oransje', plum: 'Plomme', grey: 'Grå' };
 const REPEATS = ['none', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly'];
-const DEFAULTS = { theme: 'system', weekNumbers: true, duration: 60, shiftTitle: 'Jobb', shiftColor: 'green' };
+const DEFAULTS = { theme: 'system', weekNumbers: true, duration: 60, shiftTitle: 'Jobb', shiftColor: 'green', calendarView: 'month' };
 const RULE_DAYS = { all: 'Alle dager', weekdays: 'Mandag–fredag', saturday: 'Lørdag', red: 'Søn- og helligdag' };
 const isDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && toISO(parse(v)) === v;
 const isTime = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
@@ -100,6 +100,7 @@ function cleanState(raw) {
     settings: {
       theme: ['system', 'light', 'dark'].includes(s.theme) ? s.theme : DEFAULTS.theme,
       weekNumbers: typeof s.weekNumbers === 'boolean' ? s.weekNumbers : DEFAULTS.weekNumbers,
+      calendarView: ['month', 'week'].includes(s.calendarView) ? s.calendarView : DEFAULTS.calendarView,
       pay: cleanPay(s.pay),
       travel: cleanTravel(s.travel),
       routine: cleanRoutine(s.routine),
@@ -281,15 +282,17 @@ function todosOn(iso, today = todayISO()) {
 }
 let todoDraft = '', todoDate = '';
 
-function checkRow({ text, note, checked, focus, toggle, remove }) {
+function checkRow({ text, note, checked, focus, toggle, remove, action, below }) {
   return h('li', { class: checked && 'done' },
     h('label', {},
       h('input', { type: 'checkbox', checked, 'data-focus': focus, onchange: ev => { toggle(ev.target.checked); save(); render(); } }),
       h('span', {}, h('span', { class: 'text' }, text), note && h('small', {}, note))),
-    remove && h('button', { type: 'button', 'aria-label': `Slett ${text}`, title: 'Slett', onclick: remove }, '×'));
+    action,
+    remove && h('button', { type: 'button', 'aria-label': `Slett ${text}`, title: 'Slett', onclick: remove }, '×'),
+    below);
 }
 const todoRow = (t, note) => checkRow({
-  text: t.text, note, checked: !!t.done, focus: `todo-${t.id}`,
+  text: t.text, note, checked: !!t.done, focus: `todo-${t.id}`, action: moveButton(t), below: movePanel(t),
   toggle: on => { t.done = on ? todayISO() : ''; },
   remove: () => change('Gjøremålet er slettet', () => { state.todos = state.todos.filter(x => x.id !== t.id); }),
 });
@@ -347,6 +350,7 @@ function checklistSection(iso) {
     }))));
 }
 function renderToday() {
+  const tomorrow = tomorrowCard();
   const active = document.activeElement, focus = $('#today').contains(active) && active.dataset.focus;
   const iso = todayISO(), events = eventsOn(iso), now = nowTime();
   const list = h('ul', { class: 'agenda' });
@@ -368,7 +372,7 @@ function renderToday() {
         h('p', {}, fmt(iso, { day: 'numeric', month: 'long', year: 'numeric' })),
         state.settings.weekNumbers && h('p', { class: 'muted' }, `Uke ${weekNumber(iso)}`),
         holiday(iso) && h('p', { class: 'red' }, holiday(iso)))),
-    h('div', {}, nextShiftButton(), travelCard(), shortNightNotes(), items.length ? list : h('div', { class: 'empty' },
+    h('div', {}, !(tomorrow && nextShift()?.days === 1) && nextShiftButton(), travelCard(), tomorrow, shortNightNotes(), items.length ? list : h('div', { class: 'empty' },
       h('p', {}, 'Ingenting er planlagt i dag.'),
       h('button', { type: 'button', onclick: () => { select(iso); showTab('calendar'); } }, 'Åpne kalenderen')),
       checklistSection(iso), habitSection(iso), todoSection(iso), foodSection()));
@@ -377,15 +381,16 @@ function renderToday() {
 
 /* ---------- Fane 2: Kalender ---------- */
 function select(iso) { selected = iso; month = iso.slice(0, 7); }
-function moveMonth(n) {
+/** Bla en måned eller en uke, etter hvilken visning som er valgt. */
+function movePeriod(n) {
+  if (state.settings.calendarView === 'week') { select(addDays(selected, 7 * n)); return renderCalendar(); }
   const d = parse(`${month}-01`);
   d.setMonth(d.getMonth() + n);
   const iso = toISO(d);
   select(todayISO().startsWith(iso.slice(0, 7)) ? todayISO() : iso);
   renderCalendar();
 }
-function renderCalendar() {
-  const focus = document.activeElement?.dataset?.focus;
+function monthGrid() {
   const weeks = state.settings.weekNumbers, today = todayISO();
   const grid = h('div', { class: `grid${weeks ? ' weeks' : ''}` });
   if (weeks) grid.append(h('div', { class: 'dow' }, 'Uke'));
@@ -412,17 +417,21 @@ function renderCalendar() {
           todos > 0 && h('span', { class: 'todo-mark' }, `${todos} gjøremål`))));
     }
   } while (iso.startsWith(month));
-
+  return grid;
+}
+function renderCalendar() {
+  const focus = document.activeElement?.dataset?.focus, week = state.settings.calendarView === 'week', today = todayISO();
   const events = eventsOn(selected), todos = todosOn(selected);
   $('#calendar').replaceChildren(
     h('header', { class: 'cal-head' },
-      h('h1', { class: 'cap' }, fmt(`${month}-01`, { month: 'long', year: 'numeric' })),
+      h('h1', { class: 'cap' }, week ? weekTitle() : fmt(`${month}-01`, { month: 'long', year: 'numeric' })),
       h('button', { type: 'button', class: 'scan', 'data-focus': 'scan', onclick: () => $('#shift-image').click() }, 'Hent vakter'),
-      h('button', { type: 'button', class: 'icon', 'data-focus': 'prev', 'aria-label': 'Forrige måned', onclick: () => moveMonth(-1) }, '‹'),
-      h('button', { type: 'button', class: 'icon', 'data-focus': 'next', 'aria-label': 'Neste måned', onclick: () => moveMonth(1) }, '›'),
+      h('button', { type: 'button', class: 'icon', 'data-focus': 'prev', 'aria-label': week ? 'Forrige uke' : 'Forrige måned', onclick: () => movePeriod(-1) }, '‹'),
+      h('button', { type: 'button', class: 'icon', 'data-focus': 'next', 'aria-label': week ? 'Neste uke' : 'Neste måned', onclick: () => movePeriod(1) }, '›'),
       h('button', { type: 'button', 'data-focus': 'today', onclick: () => { select(todayISO()); renderCalendar(); } }, 'I dag'),
-      h('button', { type: 'button', class: 'primary', 'data-focus': 'new', onclick: () => openEditor(null, selected) }, 'Ny avtale')),
-    h('div', { class: 'cal-body' }, grid,
+      h('button', { type: 'button', class: 'primary', 'data-focus': 'new', onclick: () => openEditor(null, selected) }, 'Ny avtale'),
+      viewSwitch()),
+    h('div', { class: 'cal-body' }, week ? weekView() : monthGrid(),
       h('div', { class: 'day-panel' },
         h('h2', { class: 'cap' }, fmt(selected, { weekday: 'long', day: 'numeric', month: 'long' }),
           holiday(selected) && h('small', { class: 'red' }, holiday(selected))),
@@ -432,7 +441,7 @@ function renderCalendar() {
           h('h3', {}, 'Gjøremål'),
           todos.length > 0 && h('ul', {}, todos.map(t => todoRow(t))),
           selected >= today && todoForm(selected))),
-      payPanel() ?? ''));
+      !week && payPanel()));
   if (focus) $('#calendar').querySelector(`[data-focus="${focus}"]`)?.focus({ preventScroll: true });
 }
 
